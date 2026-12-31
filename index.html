@@ -587,7 +587,7 @@ const FILTERS=[
   {id:'healthy',label:'Healthy',            where:"OVERHEAL IN ('Good','Satisfactory')",                                           color:'--good'},
   {id:'stump',  label:'Stumps',             where:"OVERHEAL IN ('Stump','Stump carving')",                                         color:'--gone'}
 ];
-const DL_FIELDS=["TREENUM_NEW","COMMON","SPECIES2","FAMILY","DBH","HEIGHT","OVERHEAL","STRUDEFE","FAILPOTE","PESTDISEAS","RECOTREA","SITELOCA","ADDRESS","GRID","X","Y"];
+const DL_FIELDS=["TREENUM_NEW","COMMON","SPECIES","FAMILY","DBH","HEIGHT","OVERHEAL","STRUDEFE","FAILPOTE","PESTDISEAS","RECOTREA","SITELOCA","ADDRESS","GRID","X","Y"];
 
 let trees, stats, insp, esriId, viewRef, currentFilter=FILTERS[0], dateWhere="1=1", esriRequest=null, _FeatureLayer=null, _Polyline=null;
 let treeDateField='DATE', inspDateField=null;
