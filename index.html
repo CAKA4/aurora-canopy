@@ -1846,7 +1846,7 @@ async function downloadGIS(){
 }
 
 /* ============================================================
-   GEODATABASE EXPORT  (gdb-v1)
+   GEODATABASE EXPORT  (gdb-v2)
    Main route: ArcGIS Online builds a real .gdb of the current filter (createReplica, syncModel none).
    Backup route: GeoPackage + photos + ArcGIS Pro toolbox, built here (the Plot Card method).
    Both only read the service.
@@ -1886,13 +1886,14 @@ function gdbRequest(photos, inspections){
   }
   const q={f:'json', replicaName:'Aurora_Trees_'+Date.now(), layers:layers.join(','), layerQueries:JSON.stringify(lq),
     syncModel:'none', dataFormat:'filegdb', transportType:'esriTransportTypeUrl', async:true,
-    returnAttachments:!!photos, attachmentsSyncDirection:'none'};
+    returnAttachments:!!photos, attachmentsSyncDirection:photos?'bidirectional':'none'};
   if(_selGeom){ q.geometry=JSON.stringify(_selGeom.toJSON()); q.geometryType=_selGeom.type==='extent'?'esriGeometryEnvelope':'esriGeometryPolygon'; q.inSR=_selGeom.spatialReference.wkid; }
   return {query:q, allInsp:allInsp};
 }
 async function gdbBuild(){
   if(_gdbBusy) return;
   if(!_gdbCount){ gdbSay('There are no trees in the current search.',true); return; }
+  if(_gdbEl('gdbPhotos').checked && _gdbCount>2000 && !confirm('Photos for '+_gdbCount.toLocaleString()+' trees will make a very large file and may take a long time or fail. Exporting one area at a time is safer. Continue?')) return;
   const run=++_gdbRun, live=()=>run===_gdbRun, photos=_gdbEl('gdbPhotos').checked, t0=Date.now();
   gdbLock(true); _gdbEl('gdbSave').innerHTML=''; gdbSay('Asking ArcGIS Online for the geodatabase…');
   try{
