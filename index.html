@@ -1786,12 +1786,57 @@ async function fetchFilteredTreesFull(progressBtn, label){
   }
   return all;
 }
-// shapefile DBF field names are capped at 10 chars & must be unique — build a safe short-name map
+// shapefile field names are capped at 10 chars & must be unique whatever their case — build a safe short-name map
 function shpFieldMap(keys){
   const used={}, map={};
-  (keys||REPORT_COLS.map(c=>c[0])).forEach(k=>{ let base=String(k).slice(0,10); let name=base, i=1;
-    while(used[name]){ name=base.slice(0,10-String(i).length)+i; i++; } used[name]=1; map[k]=name; });
+  keys.forEach(k=>{ let base=String(k).slice(0,10); let name=base, i=1;
+    while(used[name.toUpperCase()]){ name=base.slice(0,10-String(i).length)+i; i++; } used[name.toUpperCase()]=1; map[k]=name; });
   return map;
+}
+// every field on the tree layer: report columns first (so their names and order never move), then all the others
+function gisFields(layer, attrs){
+  const byName={}; (layer.fields||[]).forEach(f=>{ if(f.type!=='geometry'&&f.type!=='blob') byName[f.name]=f; });
+  Object.keys(attrs||{}).forEach(n=>{ if(!byName[n]) byName[n]={name:n, alias:n, type:''}; });
+  const first=REPORT_COLS.map(c=>c[0]).concat(['GlobalID']).filter(n=>byName[n]);
+  return first.concat(Object.keys(byName).filter(n=>first.indexOf(n)<0)).map(n=>byName[n]);
+}
+function gisValue(f, v){
+  if(v==null) return null;
+  if(f.name==='DATE') return dstr(v);
+  if(f.type==='date'){ const d=new Date(v); return isNaN(d)?v:d.toISOString().replace(/\.\d+Z$/,'Z').replace('T00:00:00Z',''); }
+  return v;
+}
+// Write the shapefile's attribute table (.dbf, UTF-8). Column types come from the layer, not from whichever tree
+// happens to be last, and each column is only as wide as its longest value, so all fields fit in a small file.
+function shpDbf(fields, names, rows){
+  const NUM={oid:1,integer:1,'small-integer':1,'big-integer':1,long:1,single:1,double:1};
+  const enc=new TextEncoder(), cutNames=[];
+  const cols=fields.map(f=>{
+    let num=!!NUM[f.type] || (!f.type && rows.some(r=>typeof r[f.name]==='number') && rows.every(r=>r[f.name]==null||typeof r[f.name]==='number'));
+    let vals=rows.map(r=>r[f.name]), dec=0;
+    if(num){
+      vals=vals.map(v=>v==null||v===''||!isFinite(v)?null:Number(v));
+      vals.forEach(v=>{ if(v==null||Number.isInteger(v)) return; const t=String(Number(v.toPrecision(15))); dec=Math.max(dec, /e/.test(t)?10:(t.split('.')[1]||'').length); });
+      dec=Math.min(dec,10);
+      vals=vals.map(v=>v==null?'':v.toFixed(dec));
+      if(vals.some(v=>v.length>19||/e/.test(v))){ num=false; dec=0; vals=rows.map(r=>r[f.name]); }   // too long for a number column: keep every digit as text
+    }
+    let wide=1, cut=false;
+    const bytes=vals.map(v=>{ let b=enc.encode(v==null?'':String(v));
+      if(b.length>254){ let n=254; while(n>0&&(b[n]&0xC0)===0x80) n--; b=b.slice(0,n); cut=true; }   // never split an accented letter
+      if(b.length>wide) wide=b.length; return b; });
+    if(cut) cutNames.push(f.name);
+    return {name:names[f.name], num:num, dec:dec, wide:wide, bytes:bytes};
+  });
+  const head=32+32*cols.length+1, rec=1+cols.reduce((s,c)=>s+c.wide,0);
+  const out=new Uint8Array(head+rec*rows.length+1).fill(32), dv=new DataView(out.buffer), now=new Date();
+  out.fill(0,0,head); out[0]=3; out[1]=now.getFullYear()-1900; out[2]=now.getMonth()+1; out[3]=now.getDate();
+  dv.setUint32(4,rows.length,true); dv.setUint16(8,head,true); dv.setUint16(10,rec,true);
+  cols.forEach((c,i)=>{ const p=32+32*i; out.set(enc.encode(c.name).slice(0,10),p); out[p+11]=c.num?78:67; out[p+16]=c.wide; out[p+17]=c.dec; });
+  out[head-1]=13;
+  let off=1; cols.forEach(c=>{ c.bytes.forEach((b,r)=>out.set(b, head+rec*r+off+(c.num?c.wide-b.length:0))); off+=c.wide; });
+  out[out.length-1]=26;
+  return {bytes:out, cut:cutNames};
 }
 async function downloadGIS(){
   const btn=document.getElementById('gisBtn');
@@ -1802,41 +1847,36 @@ async function downloadGIS(){
     const feats=await fetchFilteredTreesFull(btn,'Finding trees…');
     if(!feats.length){ alert('No trees in the current search.'); btn.innerHTML=old; btn.disabled=false; return; }
     btn.textContent='Building GeoJSON…';
-    // ---- GeoJSON (WGS84) ----
-    const have=feats.length?feats[0].attributes:{};
-    const useCols=REPORT_COLS.filter(c=>c[0] in have);
+    // ---- GeoJSON (WGS84), every tree field ----
+    if(!stats.loaded) await stats.load();
+    const fields=gisFields(stats, feats[0].attributes);
     const gj={type:"FeatureCollection", features:feats.filter(f=>f.geometry).map(f=>{
-      const a=f.attributes, props={};
-      useCols.forEach(c=>{ let v=a[c[0]]; if(c[0]==="DATE") v=dstr(v); props[c[0]]=(v==null?null:v); });
-      if('TREENUM_NEW' in have) props.TREENUM_NEW=a.TREENUM_NEW;
-      if('GlobalID' in have) props.GlobalID=a.GlobalID;
+      const props={}; fields.forEach(c=>{ props[c.name]=gisValue(c, f.attributes[c.name]); });
       return {type:"Feature", geometry:{type:"Point", coordinates:[f.geometry.longitude, f.geometry.latitude]}, properties:props};
     })};
     const stamp=new Date().toISOString().slice(0,10);
     const zip=new JSZip();
     zip.file('Aurora_Trees_'+stamp+'.geojson', JSON.stringify(gj));
 
-    // ---- Shapefile (via shp-write) ----
-    let shpOk=false;
+    // ---- Shapefile: points via shp-write, attribute table via shpDbf ----
+    let shpOk=false, cutFields=[];
+    const smap=shpFieldMap(fields.map(f=>f.name));
     try{
-      const smap=shpFieldMap(gj.features.length?Object.keys(gj.features[0].properties):[]);
-      const geometries=[], properties=[];
-      gj.features.forEach(F=>{ geometries.push(F.geometry.coordinates);
-        const p={}; for(const k in F.properties){ const sk=smap[k]||k.slice(0,10); let v=F.properties[k]; if(v==null)v=''; p[sk]=v; }
-        properties.push(p); });
-      // shpwrite.zip() returns a PROMISE that resolves to the shapefile zip (await it!)
       const shpwrite=window.shpwrite||window.shpWrite||window.shapefile;
-      if(shpwrite && shpwrite.zip){
-        const shpGj={type:"FeatureCollection", features:gj.features.map(F=>{
-          const p={}; for(const k in F.properties){ const sk=smap[k]||k.slice(0,10); let v=F.properties[k]; if(v==null)v=''; p[sk]=v; } return {type:"Feature",geometry:F.geometry,properties:p};
-        })};
-        const shpBlob=await shpwrite.zip(shpGj, {outputType:'blob', types:{point:'Aurora_Trees'}});
-        if(shpBlob){ zip.file('Aurora_Trees_shapefile_'+stamp+'.zip', shpBlob); shpOk=true; }
+      if(shpwrite && shpwrite.zip && gj.features.length){
+        const pts={type:"FeatureCollection", features:gj.features.map((F,i)=>({type:"Feature",geometry:F.geometry,properties:{n:i}}))};
+        const shp=await JSZip.loadAsync(await shpwrite.zip(pts, {outputType:'arraybuffer', types:{point:'Aurora_Trees'}}));
+        const dbf=shpDbf(fields, smap, gj.features.map(F=>F.properties));
+        shp.file('Aurora_Trees.dbf', dbf.bytes); shp.file('Aurora_Trees.cpg', 'UTF-8');
+        zip.file('Aurora_Trees_shapefile_'+stamp+'.zip', await shp.generateAsync({type:'arraybuffer', compression:'DEFLATE'}));
+        cutFields=dbf.cut; shpOk=true;
       }
-    }catch(e){ /* shapefile is best-effort; GeoJSON always included */ }
+    }catch(e){ console.error('Shapefile export error:',e); }
+    if(!shpOk) alert('The shapefile could not be built. The download has the GeoJSON only.');
 
-    // a .prj + README so the shapefile has a defined CRS and users know what's inside
-    zip.file('README.txt', "Aurora Urban Tree Inventory \u2014 geospatial export ("+stamp+")\n\nContents:\n  - Aurora_Trees_"+stamp+".geojson  (WGS84 / EPSG:4326 \u2014 opens in ArcGIS Pro, QGIS, etc.)\n"+(shpOk?"  - Aurora_Trees_shapefile_"+stamp+".zip  (ESRI Shapefile set: .shp/.shx/.dbf/.prj)\n":"")+"\nCoordinate system: WGS84 geographic (lon/lat).\nNote: shapefile attribute names are truncated to 10 characters (shapefile format limit); see the GeoJSON for full field names.\n\nNeed a File Geodatabase? Use the Geodatabase button on the dashboard. It keeps full field names and can include the photos.\n");
+    const q=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';
+    zip.file('Field_names.csv', '\uFEFF'+[['Shapefile name','Full name','Label','Type','Text cut at 254 characters']].concat(fields.map(f=>[smap[f.name],f.name,f.alias||'',f.type||'',cutFields.indexOf(f.name)>=0?'Yes':''])).map(r=>r.map(q).join(',')).join('\r\n')+'\r\n');
+    zip.file('README.txt', "Aurora Urban Tree Inventory \u2014 geospatial export ("+stamp+")\n\nContents:\n  - Aurora_Trees_"+stamp+".geojson  (WGS84 / EPSG:4326 \u2014 opens in ArcGIS Pro, QGIS, etc.)\n"+(shpOk?"  - Aurora_Trees_shapefile_"+stamp+".zip  (ESRI Shapefile set: .shp/.shx/.dbf/.prj/.cpg)\n":"")+"  - Field_names.csv  (each shapefile field name beside its full name)\n\nBoth files hold every field of the tree layer. Inspection records are not included.\nCoordinate system: WGS84 geographic (lon/lat).\n\nShapefile format limits:\n  - Field names are cut to 10 characters. Field_names.csv has the full names.\n  - Text is cut at 254 characters."+(cutFields.length?" Cut in this export: "+cutFields.join(', ')+".":"")+"\n  - A blank number may show as 0 in ArcGIS. The GeoJSON keeps it blank.\n\nNeed a File Geodatabase? Use the Geodatabase button on the dashboard. It keeps full field names and can include the photos.\n");
 
     btn.textContent='Zipping…';
     const outBlob=await zip.generateAsync({type:'blob'});
