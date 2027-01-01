@@ -587,7 +587,7 @@ const FILTERS=[
   {id:'healthy',label:'Healthy',            where:"OVERHEAL IN ('Good','Satisfactory')",                                           color:'--good'},
   {id:'stump',  label:'Stumps',             where:"OVERHEAL IN ('Stump','Stump carving')",                                         color:'--gone'}
 ];
-const DL_FIELDS=["TREENUM_NEW","COMMON","SPECIES2","FAMILY","DBH","HEIGHT","OVERHEAL","STRUDEFE","FAILPOTE","PESTDISEAS","RECOTREA","SITELOCA","ADDRESS","GRID","X","Y"];
+const DL_FIELDS=["TREENUM_NEW","COMMON","SPECIES","FAMILY","DBH","HEIGHT","OVERHEAL","STRUDEFE","FAILPOTE","PESTDISEAS","RECOTREA","SITELOCA","ADDRESS","GRID","X","Y"];
 
 let trees, stats, insp, esriId, viewRef, currentFilter=FILTERS[0], dateWhere="1=1", esriRequest=null, _FeatureLayer=null, _Polyline=null;
 let treeDateField='DATE', inspDateField=null;
@@ -2219,9 +2219,9 @@ function downloadCSV(){
 
 // ---- multi-sheet Excel report (mirrors the annual deliverable), from live data ----
 const REPORT_COLS=[
-  ["DATE","Date"],["TREENUM_NEW","Tree #"],["ADDRESS","Address"],["STREET","Street"],["PARKNAM","Park"],["SITELOCA","Site"],
-  ["COMMON","Common name"],["FAMILY","Family"],["GENERA","Genus"],["SPECIES2","Species"],
-  ["DBH","DBH (cm)"],["HEIGHT","Height (m)"],["CROWNDIAM","Crown (m)"],["AGECLASS","Age class"],
+  ["DATE_NEW","Date"],["TREENUM_NEW","Tree #"],["ADDRESS","Address"],["STREET","Street"],["PARKNAM","Park"],["SITELOCA","Site"],
+  ["COMMON","Common name"],["FAMILY","Family"],["GENERA","Genus"],["SPECIES","Species"],
+  ["DBH","DBH (cm)"],["HEIGHT","Height (m)"],["CROWDIAM","Crown (m)"],["AGECLASS","Age class"],
   ["OVERHEAL","Health"],["STRUDEFE","Structural"],["WOUNCANK","Wound/canker"],["DEADDECAY","Dead/decay"],["FAILPOTE","Failure"],["PESTDISEAS","Pest/disease"],["IMPEDMNT","Impediment"],
   ["RECOTREA","Recommended treatment"],["GRID","Grid"],["X","UTM X"],["Y","UTM Y"],["INSPECTR","Inspector"],["COMMENTS","Comments"]
 ];
@@ -2276,7 +2276,7 @@ async function downloadXLSX(){
     const invLinks=[];   // internal links to inspection records
     const photoRows=[];  // {r, c, oid, num} rows that will reference a photos/ filename after fetch
     all.forEach(f=>{ const a=f.attributes,g=f.geometry;
-      const row=cols.map(c=>c[0]==="DATE"?dstr(a[c[0]]):(a[c[0]]==null?'':a[c[0]]));
+      const row=cols.map(c=>c[0]==="DATE_NEW"?dstr(a[c[0]]):(a[c[0]]==null?'':a[c[0]]));
       const oid=a[stats.objectIdField!=null?stats.objectIdField:"OBJECTID"];
       const num=a.TREENUM_NEW||a.TREENUMB||oid;
       const gid=a.GlobalID; const hasInsp=inspSheet && firstInspRow[gid];
