@@ -711,6 +711,8 @@ const _HC_LC=(function(){const m={};Object.keys(HEALTH_COLOR).forEach(k=>{m[k.to
 const healthColor=h=>{ if(h==null)return '#7A868E'; return HEALTH_COLOR[h] || _HC_LC[String(h).trim().toLowerCase()] || '#7A868E'; };
 const attr=(g,k)=>g.attributes[k];
 function today(){return new Date().toISOString().slice(0,10);}
+// DATE_ is a text field on the tree layer: save a readable local date, not a raw number
+function textDate(){ const d=new Date(), p=n=>String(n).padStart(2,'0'); return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate()); }
 function fmtDate(v){if(v==null||v==='')return '—';const d=new Date(v);return isNaN(d)?String(v).slice(0,10):d.toISOString().slice(0,10);}
 // resolve a log record's date across possible fields (app writes inspection_date; legacy records may use DATE/ACTIVITY_DATE)
 function logDate(R){
@@ -1475,7 +1477,7 @@ function saveTree(){
     // today filter, and drops out of the yellow "not visited" highlight. Set BOTH date fields —
     // exactly like the new-tree save does (which is why new trees already show correctly).
     g.attributes.DATE_NEW=Date.now();
-    g.attributes.DATE_=Date.now();
+    g.attributes.DATE_=textDate();
     if(treeDateField && treeDateField!=='DATE_NEW' && treeDateField!=='DATE_') g.attributes[treeDateField]=Date.now();
     g.attributes.INSPECTR=currentInspector||g.attributes.INSPECTR||null;
     treeLayer.applyEdits({updateFeatures:[g]}).then(r=>{
@@ -1618,7 +1620,7 @@ function saveNewTree(){
     GRID:derived.GRID, X:derived.X, Y:derived.Y, TREENUM_NEW:derived.TREENUM_NEW, [CONFIG.parkTargetField]:(derived.PARKNAM||null), [CONFIG.streetTargetField]:(derived.STREET||null), [CONFIG.distTargetField]:(derived.ROADDIST==null?null:derived.ROADDIST),
     // stamp the inventory date so new trees appear under date filters (Field Maps sets this too).
     // DATE_NEW = most-recent inspection date (what the dashboard filters on); DATE_ = original date.
-    DATE_NEW:Date.now(), DATE_:Date.now(), INSPECTR:(currentInspector||null),
+    DATE_NEW:Date.now(), DATE_:textDate(), INSPECTR:(currentInspector||null),
     ...( (treeDateField && treeDateField!=='DATE_NEW') ? {[treeDateField]:Date.now()} : {} )
   }});
   applyEditsWithRetry(treeLayer, {addFeatures:[g]}, 2).then(r=>{
