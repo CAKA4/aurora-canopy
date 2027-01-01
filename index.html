@@ -58,6 +58,23 @@ input[type=date]{color-scheme:light}
 .gdbopt{display:flex;align-items:center;gap:10px;padding:8px 0;font-size:15px;color:var(--text);cursor:pointer}
 .idbox .gdbopt input{width:20px;height:20px;padding:0;margin:0;flex:none}
 .gdbnote b{color:var(--text);font-weight:600}
+.eshead{margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+.esbig{font-size:28px;font-weight:700;color:var(--text)}
+.esbig span{font-size:14px;font-weight:500;color:var(--muted)}
+.esh3{font-size:14px;font-weight:700;color:var(--text);margin:16px 0 2px}
+.eswrap{overflow-x:auto}
+.estab{width:100%;border-collapse:collapse;font-size:13.5px;color:var(--text)}
+.estab th{text-align:right;font-size:11.5px;font-weight:600;color:var(--muted);padding:8px 0 6px 10px;border-bottom:1px solid var(--line)}
+.estab td{text-align:right;padding:8px 0 8px 10px;border-bottom:1px solid var(--line);vertical-align:top;white-space:nowrap;font-variant-numeric:tabular-nums}
+.estab th:first-child,.estab td:first-child{text-align:left;padding-left:0;white-space:normal}
+.essub,.esbasis{font-size:11.5px;color:var(--muted);line-height:1.4}
+.esnotes{font-size:12px;color:var(--muted);line-height:1.5;padding-left:18px;margin:12px 0}
+.esnotes:empty{display:none}
+.esmeth{margin-top:16px;padding-top:12px;border-top:1px solid var(--line);font-size:12px;color:var(--muted);line-height:1.5}
+.esmeth summary{cursor:pointer;font-weight:600;color:var(--text);font-size:13px}
+.esmeth p{margin:8px 0}
+.esmeth b{color:var(--text)}
+.idbox select.essel{width:100%;background:var(--panel2);border:1px solid var(--line);color:var(--text);font-family:var(--sans);font-size:14px;padding:10px;border-radius:10px}
 .mapfoot{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:12px}
 .showing{font-size:14px}.showing b{font-family:var(--mono);color:var(--amber);font-size:18px}
 .dl{background:var(--good);color:#08130c;border:none;font-family:var(--sans);font-weight:700;font-size:13.5px;padding:9px 16px;border-radius:10px;cursor:pointer;display:inline-flex;align-items:center;gap:7px}
@@ -366,6 +383,26 @@ input[type=date]{color-scheme:light}
     <div class="edbtns"><button class="pop-edit ghost" onclick="clearAdv()">Clear filter</button><button class="pop-done" onclick="applyAdv()">Apply filter</button></div>
   </div>
 </div>
+<div id="esPanel" class="idov hidden">
+  <div class="idbox" style="max-width:600px;max-height:calc(100vh - 32px);overflow-y:auto">
+    <div style="display:flex;align-items:center;gap:10px"><div class="idh" style="flex:1">Ecosystem services</div><button class="revchip" onclick="closeEs()">Close</button></div>
+    <div class="idsub">Carbon, air quality, runoff and oxygen for each tree, from the published i-Tree Eco methods. Estimates, not output from the i-Tree Eco program.</div>
+    <label class="gdbopt"><input type="radio" name="esScope" id="esFilterR" value="filter" checked> <span id="esFilterN">Trees shown now</span></label>
+    <label class="gdbopt"><input type="radio" name="esScope" id="esPickedR" value="picked" disabled> <span id="esPickedN"></span></label>
+    <button class="recmini" id="esPickedClear" style="display:none;margin:0 0 6px 30px" onclick="esClearPicked()">Clear picked trees</button>
+    <label class="gdbopt"><input type="radio" name="esScope" value="all"> <span>Whole inventory</span></label>
+    <label for="esLight" style="display:block;font-size:13px;color:var(--muted);margin:10px 0 6px">Growing conditions</label>
+    <select id="esLight" class="essel">
+      <option value="part">Partly shaded (i-Tree&rsquo;s default when light is not recorded)</option>
+      <option value="open">Open-grown, such as boulevard trees</option>
+      <option value="forest">Closed canopy, such as a woodlot</option>
+    </select>
+    <button class="idgo" id="esGo" onclick="esCalculate()">Calculate</button>
+    <div id="esStatus" role="status" style="display:none;font-size:14px;line-height:1.45;margin-top:14px;overflow-wrap:anywhere"></div>
+    <div id="esOut"></div>
+    <details class="esmeth" id="esMeth"><summary>How this is calculated</summary><div id="esMethBody"></div></details>
+  </div>
+</div>
 <div id="gdbPanel" class="idov hidden">
   <div class="idbox" style="max-width:480px">
     <div style="display:flex;align-items:center;gap:10px"><div class="idh" style="flex:1">Export geodatabase</div><button class="revchip" onclick="closeGdb()">Close</button></div>
@@ -455,6 +492,7 @@ input[type=date]{color-scheme:light}
       <button class="dl ghost" id="gdbBtn" onclick="openGdb()"><svg width="15" height="15" viewBox="0 0 24 24" fill="none"><ellipse cx="12" cy="5.5" rx="7" ry="2.8" stroke="currentColor" stroke-width="1.8"/><path d="M5 5.5v13c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8v-13M5 12c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8" stroke="currentColor" stroke-width="1.8"/></svg>Geodatabase</button>
       <button class="dl ghost" id="pdfZipBtn" onclick="downloadTreeReports()"><svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M7 3h7l4 4v14H7z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M14 3v4h4M9 13h6M9 17h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Tree PDF reports</button>
       <button class="dl ghost" onclick="openCanopy()"><svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Canopy analytics</button>
+      <button class="dl ghost" id="esBtn" onclick="openEs()"><svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M5 19C4 10 10 4 20 4c0 10-6 16-15 15ZM5 19l8-8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Ecosystem services</button>
       <div class="legend" id="legend"></div>
       <div class="gdbnote">Downloads reflect the current filter. <b>Geodatabase</b> makes an ArcGIS file geodatabase of these trees, with their photos if you want them.</div>
     </div>
@@ -527,7 +565,7 @@ input[type=date]{color-scheme:light}
       <h3>Estimated annual ecosystem benefits</h3>
       <div class="csub" style="margin-bottom:10px">Canopy area &times; a per-m&sup2; rate. Edit any rate to match your i-Tree Eco results.</div>
       <div id="benefitRows"></div>
-      <div class="disc"><b>These are planning-level estimates, not official figures.</b> i-Tree Eco derives benefits from species-specific models tuned to local climate and air-quality data, which can&rsquo;t be reproduced exactly here. The default rates below are round placeholders &mdash; replace them with values from an i-Tree Eco run for reporting. Learn more at <a href="https://www.itreetools.org" target="_blank">itreetools.org</a>.</div>
+      <div class="disc"><b>These are planning-level estimates, not official figures.</b> i-Tree Eco derives benefits from species-specific models tuned to local climate and air-quality data, which can&rsquo;t be reproduced exactly here. The default rates below are round placeholders &mdash; replace them with values from an i-Tree Eco run for reporting. For a calculation by species and size, use <b>Ecosystem services</b> beside the downloads. Learn more at <a href="https://www.itreetools.org" target="_blank">itreetools.org</a>.</div>
     </div>
   </div>
 </div>
@@ -703,6 +741,7 @@ function photoCreator(event){
   const dateLine=document.createElement('div'); dateLine.className='pop-date'; wrap.appendChild(dateLine);
   const printBtn=document.createElement('button'); printBtn.className='pop-print'; printBtn.innerHTML='\uD83D\uDDA8 Print / save tree report';
   printBtn.addEventListener('click', function(){ printTreeReport(oid); }); wrap.appendChild(printBtn);
+  if(oid!=null){ const esB=document.createElement('button'); esB.className='pop-edit'; esPickLabel(oid,esB); esB.addEventListener('click',function(){ esTogglePick(oid,esB); }); wrap.appendChild(esB); }
   const detBox=document.createElement('div'); wrap.appendChild(detBox);
   const condBox=document.createElement('div'); wrap.appendChild(condBox);
   const commentsBox=document.createElement('div'); wrap.appendChild(commentsBox);
@@ -2561,6 +2600,304 @@ function zoomConcern(i){
   viewRef.goTo({target:f.geometry,zoom:19}).catch(()=>{});
   viewRef.openPopup({features:[f],location:f.geometry});
   scrollMap();
+}
+
+/* ---- ecosystem services: i-Tree Eco methods, tree by tree ----
+   Equations: USDA Forest Service, "Understanding i-Tree" (NRS-200: 2020, 2021 and 2023 editions, appendixes 3, 10 and 13)
+   and "UFORE Methods" (crown light and condition growth factors).
+   Local rates: i-Tree Eco results in the Town of Newmarket urban forest study (LSRCA), per m2 of leaf. */
+// whole-tree dry weight, kg. l: e^(A+B ln x+C/2); d: the same with x = DBH2 x height; w: A x^B; q: A (DBH2 x height)^B; p: polynomial. x = DBH in cm.
+const ES_BIO={
+  'Abies balsamea':['w',0.27965,2.04308],
+  'Acer rubrum':['p',0.45,-0.6682,0.3529,0.0115,-9e-5,6e-7,-2e-9],
+  'Acer saccharinum':['q',0.17789,0.8467],
+  'Acer saccharum':['p',0.5,-0.7295,0.4155,0.0118,-1e-4,6e-7,-2e-9],
+  'Betula alleghaniensis':['p',0.8,-1.0119,0.4244,0.0075,-4e-5,1e-7],
+  'Betula lenta':['l',-2.14313,2.4916,0.03467],
+  'Betula papyrifera':['l',-2.41197,2.56847,0.03474],
+  'Carya sp.':['p',0.5,-0.6913,0.342,0.0135,-1e-4,6e-7,-2e-9],
+  'Cornus florida':['p',0.4,-0.6022,0.3899,0.009,-8e-5,5e-7,-1e-9],
+  'Fagus grandifolia':['p',0.5,-0.7564,0.4552,0.0115,-1e-4,6e-7,-2e-9],
+  'Fraxinus americana':['l',-1.8446,2.3762,0.05731],
+  'Fraxinus nigra':['l',-1.905,2.297764,0.08518],
+  'Fraxinus pennsylvanica':['d',-2.19052,0.8403,0.13692],
+  'Juniperus virginiana':['w',0.1632*1.26,2.2454],   // published as above ground only: x 1.26 adds the roots
+  'Liriodendron tulipifera':['p',0.4,-0.495,0.2491,0.0091,-7e-5,4e-7,-1e-9],
+  'Ostrya virginiana':['l',-2.28196,2.42731,0.08647],
+  'Picea abies':['p',10,-1.3638,0.4216,0.0041,-3e-5,1e-7],
+  'Picea glauca':['l',-1.73798,2.22809,0.05189],
+  'Picea rubens':['p',0.25,-0.3531,0.2983,0.0041,-4e-5,3e-7,-7e-10],
+  'Pinus banksiana':['p',0.21,-0.1925,0.1914,0.0051,-5e-5,3e-7,-9e-10],
+  'Pinus resinosa':['l',-1.9363,2.282504,0.0573],
+  'Pinus strobus':['l',-2.82175,2.42377,0.02545],
+  'Pinus sylvestris':['p',1.5,-0.8569,0.3074,0.003,-3e-5,1e-7],
+  'Populus balsamifera':['l',-2.52684,2.43482,0.08914],
+  'Populus deltoides':['p',0.5,-0.5403,0.2447,0.0118,-9e-5,5e-7,-1e-9],
+  'Populus grandidentata':['l',-2.88716,2.56202,0.0665],
+  'Populus tremuloides':['l',-2.51459,2.4573,0.06754],
+  'Prunus pensylvanica':['l',-2.0349,2.42467,0.05423],
+  'Prunus serotina':['l',-2.00442,2.44771,0.03475],
+  'Quercus alba':['p',0.8,-0.9828,0.3346,0.01,-4e-5,1e-7],
+  'Quercus macrocarpa':['l',-2.38644,2.49236,0.06595],
+  'Quercus rubra':['l',-2.0755,2.42949,0.07839],
+  'Quercus velutina':['p',0.5,-0.6353,0.4673,0.0134,-1e-4,6e-7,-2e-9],
+  'Thuja occidentalis':['p',0,0.3581,0.5396,-0.0011,8e-6,-2e-8],
+  'Tilia americana':['l',-2.42943,2.35806,0.25912],
+  'Tsuga canadensis':['l',-2.25566,2.32302,0.04002],
+  'Ulmus americana':['l',-2.22755,2.39866,0.0602]
+};
+// shading coefficient = 0.0617 ln(DBH) + 0.615 + this (broadleaf). Conifers use 0.91, pines 0.83.
+const ES_SHADE={'Acer negundo':0.0136,'Acer palmatum':0.01986,'Acer platanoides':0.038195,'Acer rubrum':0.009591,'Acer saccharinum':0.017403,'Acer saccharum':0.024004,
+  'Betula nigra':0.018711,'Betula pendula':0.001379,'Carpinus betulus':0.064152,'Carya illinoinensis':-0.015547,'Catalpa speciosa':0.008864,'Celtis occidentalis':0.018599,
+  'Cornus florida':-0.041082,'Crataegus sp.':0.005855,'Elaeagnus angustifolia':-0.000679,'Fagus sylvatica':0.007078,'Fraxinus americana':0.040826,'Fraxinus excelsior':0.039979,
+  'Fraxinus pennsylvanica':0.031117,'Ginkgo biloba':-0.014228,'Gleditsia triacanthos':-0.009429,'Gymnocladus dioicus':0.048339,'Juglans nigra':0.003086,
+  'Liquidambar styraciflua':0.021253,'Liriodendron tulipifera':0.027576,'Magnolia grandiflora':0.006197,'Malus sp.':-0.013821,'Morus alba':0.00113,
+  'Platanus occidentalis':0.001356,'Platanus x acerifolia':0.0135,'Populus angustifolia':0.018432,'Populus fremontii':0.011781,'Prunus cerasifera':-0.00276,
+  'Prunus serrulata':-0.075394,'Prunus sp.':0.011707,'Pyrus calleryana':0.028712,'Quercus alba':0.018694,'Quercus macrocarpa':0.028163,'Quercus palustris':-0.011858,
+  'Quercus rubra':0.022225,'Quercus shumardii':0.009522,'Robinia pseudoacacia':-0.023624,'Tilia americana':0.043399,'Tilia cordata':0.044529,
+  'Ulmus americana':-0.016822,'Ulmus parvifolia':-0.02481,'Ulmus pumila':0.009616,'Zelkova serrata':0.016636};
+// crown height in feet from DBH in inches, used inside [min,max]. e: e^(a+b ln x); g: a+b ln x; p: a+bx+cx2
+const ES_CROWN={
+  'Acer negundo':['p',1,21,4.4778,3.1358,-0.0742],'Acer palmatum':['p',1,23.2,4.8807,1.1865,0],'Acer platanoides':['e',1,37.6,2.0734,0.5317],
+  'Acer pseudoplatanus':['e',1,53.2,2.1447,0.5258],'Acer rubrum':['e',1,45,1.9422,0.6517],'Acer saccharinum':['e',1,70.9,2.0482,0.5967],'Acer saccharum':['g',1,40,4.3008,13.1534],
+  'Betula papyrifera':['g',1,21.3,8.6195,8.8565],'Betula pendula':['g',1,30,13.2422,9.4508],'Carya ovata':['p',1,25.2,5.8375,2.4594,0],'Carya cordiformis':['e',1,33,1.8466,0.7115],
+  'Catalpa speciosa':['e',1,35.5,1.6645,0.6539],'Celtis occidentalis':['e',1,25.1,1.5917,0.7817],'Fagus grandifolia':['p',1,26,3.858,4.9592,-0.0939],
+  'Fraxinus americana':['p',1,26,4.9291,2.9204,-0.0554],'Fraxinus pennsylvanica':['e',1,40,2.0069,0.567],'Juglans nigra':['p',1,33,2.9058,2.8986,-0.038],
+  'Juniperus virginiana':['e',1,23.4,2.0926,0.5665],'Liriodendron tulipifera':['e',1.3,52,2.1078,0.6018],'Liquidambar styraciflua':['p',1,27,4.9091,3.1597,-0.0576],
+  'Malus pumila':['e',1.2,22,2.1383,0.2531],'Morus alba':['p',1,24,5.0542,2.4817,-0.0524],'Picea abies':['p',2.5,27.1,8.2522,2.0189,0],'Picea glauca':['e',1,19.7,2.0261,0.6099],
+  'Picea pungens':['p',1.5,21.7,3.4727,2.8321,-0.0441],'Pinus nigra':['p',2.2,24,7.2858,1.7886,-0.0379],'Pinus strobus':['p',1,31,3.2668,3.0301,-0.0485],
+  'Platanus x acerifolia':['e',1,45,1.6125,0.6897],'Platanus occidentalis':['p',1,51.2,4.9825,2.5967,-0.0176],'Populus balsamifera':['p',1,23.2,6.8646,1.0936,0.133],
+  'Populus deltoides':['e',1,41.8,2.2951,0.4959],'Populus tremuloides':['p',1,9,1.4702,4.3657,-0.2558],'Prunus avium':['e',1.1,33.4,2.0145,0.4617],'Prunus serotina':['p',1,27,3.8327,2.7042,-0.0492],
+  'Prunus virginiana':['g',1.1,25.4,5.6824,7.617],'Pyrus calleryana':['p',1.1,15.6,7.677,1.18,0],'Quercus alba':['p',1,32,5.8887,3.1019,-0.0483],'Quercus palustris':['e',1,40.1,1.8501,0.6992],
+  'Quercus rubra':['g',1,67,0.4641,13.7235],'Quercus velutina':['g',1.5,54.6,-1.6038,14.3242],'Robinia pseudoacacia':['p',1,35,5.9067,2.2067,-0.0245],'Salix nigra':['e',1.2,25.2,1.9764,0.5817],
+  'Syringa vulgaris':['p',1.1,10.1,2.9685,1.14,0],'Thuja occidentalis':['p',1,35.6,4.8903,1.4952,0],'Tilia americana':['p',1,40,5.3963,2.3592,-0.0274],'Tilia cordata':['e',2.4,27,1.4554,0.6788],
+  'Tsuga canadensis':['p',1.1,36,3.0025,2.5558,-0.0221],'Ulmus americana':['e',1,38,1.8999,0.6114],'Ulmus pumila':['e',1,36,1.7744,0.6095],
+  Betula:['e',1,30,2.3223,0.4633],Carpinus:['e',1,15.2,2.1483,0.4204],Catalpa:['e',1,35.5,1.6694,0.6537],Celtis:['e',1,25.1,1.7516,0.6714],Crataegus:['e',1,19.7,1.6385,0.407],
+  Fagus:['p',1,27,3.8856,4.9363,-0.0931],Fraxinus:['p',1,25,5.211,2.872,-0.0567],Gleditsia:['p',1.3,39,6.98,1.7483,-0.0227],Juglans:['p',1,33,3.6877,2.6559,-0.0291],
+  Juniperus:['p',1,20,0.9801,3.8464,-0.096],Magnolia:['e',1,50.3,2.2992,0.4318],Malus:['e',1,29,2.0303,0.304],Morus:['p',1,24,4.628,2.4977,-0.053],Ostrya:['e',1,13.8,1.9715,0.5583],
+  Picea:['p',1,27.1,4.1574,3.1523,-0.0524],Pinus:['p',1,34,4.7157,2.216,-0.0326],Populus:['p',1,36,3.3049,3.0906,-0.0431],Prunus:['p',1,26,3.9189,2.544,-0.0486],Pyrus:['p',1,19.4,7.5071,1.1779,0],
+  Quercus:['p',1,33,5.4554,2.9539,-0.0445],Robinia:['p',1,35,5.9049,2.1987,-0.0235],Salix:['e',1,41.3,1.6529,0.6577],Syringa:['p',1,10.1,3.5307,1.0628,0],Thuja:['p',1,35.6,4.7348,1.5925,0],
+  Tsuga:['p',1.1,36,2.9814,2.552,-0.0218],Ulmus:['p',1,27,4.0399,2.9476,-0.055],
+  Oleaceae:['p',1,27,4.8348,2.7724,-0.052],Rosaceae:['p',1,28,4.2315,2.1904,-0.0393],Pinaceae:['p',1.3,33,4.6229,2.4388,-0.0374],Cupressaceae:['p',1,28,3.2638,2.4467,-0.0432],
+  Aceraceae:['e',1,70.9,1.9873,0.6217],Betulaceae:['g',1,30,6.6649,8.3355],Fagaceae:['p',1,32,6.2166,3.0477,-0.0471],Salicaceae:['p',1,29,3.2686,3.101,-0.0535],
+  Ulmaceae:['p',1,25,3.9563,2.9598,-0.0582],Tiliaceae:['p',1,40,6.2999,1.822,-0.0177],Magnoliaceae:['e',1,52,2.1336,0.5797],Rutaceae:['e',1,17,1.8781,0.3425],
+  Juglandaceae:['p',1,29,4.3297,3.3204,-0.0576],Platanaceae:['p',1,51.2,6.0828,2.2526,-0.0187],Moraceae:['p',1,30,4.7656,2.3386,-0.0389],
+  Fabales:['p',1,46.2,5.8865,2.1033,-0.026],Sapindales:['g',1,70.9,3.1398,11.1885],Cornales:['p',1,27.2,2.4896,2.7215,-0.0273],Pinales:['p',1.3,31,3.8501,2.5431,-0.0416]
+};
+// genus -> the wider groups used when the genus has no values of its own
+const ES_KIN=(()=>{ const m={}; const put=(g,...up)=>g.split(' ').forEach(x=>{ m[x]=up; });
+  put('Acer','Aceraceae','Sapindales'); put('Aesculus Koelreuteria','Sapindales'); put('Phellodendron Tetradium','Rutaceae','Sapindales'); put('Ailanthus Rhus Cotinus','Sapindales');
+  put('Alnus Betula Carpinus Corylus Ostrya','Betulaceae'); put('Fagus Quercus Castanea','Fagaceae'); put('Carya Juglans','Juglandaceae');
+  put('Amelanchier Crataegus Malus Prunus Pyrus Sorbus Aronia','Rosaceae'); put('Cercis Cladrastis Gleditsia Gymnocladus Robinia Caragana Maackia Styphnolobium','Fabales');
+  put('Fraxinus Syringa Chionanthus Ligustrum Forsythia','Oleaceae'); put('Populus Salix','Salicaceae'); put('Celtis Ulmus Zelkova','Ulmaceae'); put('Tilia','Tiliaceae');
+  put('Liriodendron Magnolia','Magnoliaceae'); put('Platanus','Platanaceae'); put('Morus','Moraceae'); put('Cornus Nyssa','Cornales');
+  put('Abies Larix Picea Pinus Pseudotsuga Tsuga Cedrus','Pinaceae','Pinales'); put('Thuja Juniperus Chamaecyparis Metasequoia Taxodium Cupressus Platycladus','Cupressaceae','Pinales'); put('Taxus','Pinales');
+  return m; })();
+const ES_CONIFER=new Set('Abies Larix Picea Pinus Pseudotsuga Tsuga Cedrus Thuja Juniperus Chamaecyparis Metasequoia Taxodium Cupressus Platycladus Taxus'.split(' '));
+const ES_FIX={Gymnocaldus:'Gymnocladus',Juniperous:'Juniperus',Rhanmus:'Rhamnus'};   // genus spellings in the tree layer
+const ES_RATES={   // Newmarket: i-Tree Eco 6, 2019 weather and air quality, 73.08 km2 of leaf
+  leaf:73.08e6, runoffM3:216690,
+  air:[{id:'O3',name:'Ozone (O\u2083)',t:36.1,price:10810},{id:'NO2',name:'Nitrogen dioxide (NO\u2082)',t:3.7,price:1610},{id:'PM25',name:'Fine particles (PM2.5)',t:2.1,price:375300},
+       {id:'SO2',name:'Sulphur dioxide (SO\u2082)',t:0.4,price:590},{id:'CO',name:'Carbon monoxide (CO)',t:0.4,price:1690}],
+  carbonPrice:1066, runoffPrice:2.325, frostFree:149 };   // C$ per tonne of carbon, C$ per m3; frost-free days from Aurora's own 2014 i-Tree study
+// inventory condition -> [crown dieback, growth factor]
+const ES_COND={good:[0.05,1],satisfactory:[0.18,1],'potential trouble':[0.38,0.76],declining:[0.63,0.42],'death imminent':[0.87,0.15],dead:[1,0]};
+const ES_LIGHT={open:{label:'Open-grown',grow:1,bio:0.8},part:{label:'Partly shaded',grow:1/1.78,bio:1},forest:{label:'Closed canopy',grow:1/2.26,bio:1}};
+const _esAvg=a=>a.reduce((s,x)=>s+x,0)/a.length;
+function esName(a){
+  const txt=v=>{ v=String(v==null?'':v).trim(); return /^(none|null|unknown|n\/a)$/i.test(v)?'':v; };
+  let g=txt(a.GENERA), s=txt(a.SPECIES); const sw=s.split(/\s+/);
+  if(sw.length>1 && /^[A-Z][a-z]+$/.test(sw[0]) && (!g || sw[0].toLowerCase()===g.toLowerCase())){ g=g||sw[0]; s=sw.slice(1).join(' '); }   // full Latin name in SPECIES
+  g=g.split(/\s+/)[0]; g=g?g[0].toUpperCase()+g.slice(1).toLowerCase():''; g=ES_FIX[g]||g;
+  s=s.toLowerCase().replace(/^[\u00d7x]\s+/,'x ').replace(/['\u2018\u2019"].*$/,'').trim();
+  if(!s||/^(sp|spp|cp|species|none|unknown.*)\.?$/.test(s)) s='sp.';
+  if(g==='Platanus' && /acerifolia|hispanica|hybrida/.test(s)) s='x acerifolia';
+  return {genus:g, name:g?g+' '+s:''};
+}
+function esBioOne(e,d,h){
+  const k=e[0];
+  if(k==='p'){ const q=Math.min(100,Math.max(5,d)); let y=0; for(let i=e.length-1;i>=1;i--) y=y*q+e[i]; return y*Math.pow(d/q,2.4); }   // polynomials hold between 5 and 100 cm; scaled beyond
+  if(k==='l') return Math.exp(e[1]+e[2]*Math.log(d)+e[3]/2);
+  if(k==='d') return Math.exp(e[1]+e[2]*Math.log(d*d*h)+e[3]/2);
+  if(k==='q') return e[1]*Math.pow(d*d*h,e[2]);
+  return e[1]*Math.pow(d,e[2]);
+}
+const _esLook={};
+// species, else genus average, else family/order average, else all broadleaf or all conifers
+function esPick(table,nm,tag,kinAvg){
+  const key=tag+nm.name; if(_esLook[key]) return _esLook[key];
+  const names=Object.keys(table), two=names.filter(n=>n.indexOf(' ')>0), g=n=>n.split(' ')[0]; let r;
+  if(nm.name && table[nm.name]) r={v:[table[nm.name]],level:'species'};
+  else if(nm.genus && table[nm.genus]) r={v:[table[nm.genus]],level:'genus'};
+  else { const own=two.filter(n=>g(n)===nm.genus), up=ES_KIN[nm.genus]||[];
+    if(own.length) r={v:own.map(n=>table[n]),level:'genus'};
+    if(!r) for(const u of up){
+      if(table[u]){ r={v:[table[u]],level:'family'}; break; }
+      const kin=kinAvg?two.filter(n=>(ES_KIN[g(n)]||[]).indexOf(u)>=0):[]; if(kin.length){ r={v:kin.map(n=>table[n]),level:'family'}; break; } }
+    if(!r){ const con=ES_CONIFER.has(nm.genus); r={v:two.filter(n=>ES_CONIFER.has(g(n))===con).map(n=>table[n]),level:'group'}; } }
+  return _esLook[key]=r;
+}
+function esCarbon(nm,d,h,light){ const p=esPick(ES_BIO,nm,'b',true); return {c:_esAvg(p.v.map(e=>esBioOne(e,d,h)))*0.5*light.bio, level:p.level}; }
+function esCrownHeight(nm,d){
+  const f=e=>{ const x=Math.min(e[2],Math.max(e[1],d/2.54)), ft=e[0]==='e'?Math.exp(e[3]+e[4]*Math.log(x)):e[0]==='g'?e[3]+e[4]*Math.log(x):e[3]+e[4]*x+(e[5]||0)*x*x; return ft*0.3048; };
+  return _esAvg(esPick(ES_CROWN,nm,'c',true).v.map(f));
+}
+function esShade(nm,d){
+  if(nm.genus==='Pinus') return 0.83; if(ES_CONIFER.has(nm.genus)) return 0.91;
+  return Math.min(0.95,Math.max(0.5,0.0617*Math.log(d)+0.615+_esAvg(esPick(ES_SHADE,nm,'s',true).v)));
+}
+function esOpenLeaf(H,D,S){   // regression for open-grown crowns, m2 of leaf (one side)
+  const r=H/D; let m=1, h=H, w=D;
+  if(r>2){ h=2*D; m=r/2; } else if(r<0.5){ w=2*H; m=0.5/r; }
+  const big=Math.max(h/12,w/14,1), small=Math.min(h,w,1), f=big>1?big:small; h/=f; w/=f;   // outside 1-12 m high, 1-14 m wide: leaf area index at the limit x ground area
+  return Math.exp(-4.3309+0.2942*h+0.7312*w+5.7217*S-0.0148*Math.PI*w*(h+w)/2)*f*f*m;
+}
+function esLeaf(nm,d,H,D,lightKey){
+  const S=esShade(nm,d), open=esOpenLeaf(H,D,S); if(lightKey==='open') return open;
+  const shut=Math.log(1-S)/-(ES_CONIFER.has(nm.genus)?0.52:0.65)*Math.PI*D*D/4;
+  return lightKey==='forest'?shut:(open+shut)/2;
+}
+// one tree -> its services per year, or {skip:reason}
+function esTree(a,lightKey){
+  const num=v=>{ const x=parseFloat(v); return isFinite(x)&&x>0?x:0; };
+  const cond=String(a.OVERHEAL==null?'':a.OVERHEAL).trim().toLowerCase();
+  if(!isLiveCond(cond)) return {skip:'gone'};
+  const d=num(a.DBH); if(!d) return {skip:'dbh'};
+  const nm=esName(a), L=ES_LIGHT[lightKey], known=ES_COND[cond], dieback=known?known[0]:0.13, vigour=known?known[1]:1;
+  const h=num(a.HEIGHT)||2.62+0.314*d, D=num(a.CROWDIAM)||CROWN_A+CROWN_B*d, H=Math.min(h,esCrownHeight(nm,d));
+  const now=esCarbon(nm,d,h,L), grow=0.84*ES_RATES.frostFree/153*L.grow*vigour;
+  let seq=grow?esCarbon(nm,d+grow,h*(2.62+0.314*(d+grow))/(2.62+0.314*d),L).c-now.c:0;
+  if(now.c>=7500) seq=Math.min(seq,40*grow);
+  const leaf=esLeaf(nm,d,H,D,lightKey)*(1-dieback);
+  const o={name:nm.name, level:now.level, leaf:leaf, canopy:Math.PI*D*D/4, store:now.c, seq:seq, oxygen:seq*32/12, runoff:leaf*ES_RATES.runoffM3/ES_RATES.leaf, air:0, airValue:0, dead:cond==='dead'?1:0, noCond:known?0:1, noCrown:num(a.CROWDIAM)?0:1};
+  ES_RATES.air.forEach(p=>{ const kg=leaf*p.t*1000/ES_RATES.leaf; o[p.id]=kg; o.air+=kg; o.airValue+=kg*p.price/1000; });
+  o.storeValue=o.store*ES_RATES.carbonPrice/1000; o.seqValue=seq*ES_RATES.carbonPrice/1000; o.runoffValue=o.runoff*ES_RATES.runoffPrice;
+  o.yearly=o.seqValue+o.runoffValue+o.airValue;
+  return o;
+}
+/* ---- ecosystem services: panel ---- */
+const ES_FIELDS=['TREENUM_NEW','COMMON','GENERA','SPECIES','DBH','HEIGHT','CROWDIAM','OVERHEAL','PARKNAM','ADDRESS'];
+const _esPicked=new Set();
+let _esRun=0, _esBusy=false, _esResult=null;
+function esScopes(){
+  const filt=(currentFilter.label||'All trees')+(dateWhere!=='1=1'?', date range on':'')+(_selGeom?', inside the drawn area':'');
+  return {filter:{label:filt, query:()=>withGeom({where:curWhere()})},
+    picked:{label:'Trees picked on the map', query:()=>({where:'1=1', objectIds:[..._esPicked]})},
+    all:{label:'Whole inventory', query:()=>({where:'1=1'})}};
+}
+function esScopeKey(){ const r=document.querySelector('input[name="esScope"]:checked'); return r?r.value:'filter'; }
+function esSay(t,bad){ const e=document.getElementById('esStatus'); e.textContent=t; e.style.color=bad?'var(--dead)':'var(--text)'; e.style.display=t?'':'none'; }
+function esPickedUI(){
+  const n=_esPicked.size, r=document.getElementById('esPickedR'); r.disabled=!n; if(!n&&r.checked) document.getElementById('esFilterR').checked=true;
+  document.getElementById('esPickedN').textContent=n?'Trees I picked on the map ('+n.toLocaleString()+')':'Trees I pick on the map (tap a tree, then \u201cAdd to ecosystem services\u201d)';
+  document.getElementById('esPickedClear').style.display=n?'':'none';
+}
+function esTogglePick(oid,btn){ if(_esPicked.has(oid)) _esPicked.delete(oid); else _esPicked.add(oid); esPickLabel(oid,btn); esPickedUI(); }
+function esPickLabel(oid,btn){ btn.textContent=_esPicked.has(oid)?'\u2713 Picked for ecosystem services (tap to remove)':'\uFF0B Add to ecosystem services'; }
+function esClearPicked(){ _esPicked.clear(); esPickedUI(); }
+function openEs(){
+  document.getElementById('esPanel').classList.remove('hidden'); if(_esBusy) return;
+  document.getElementById('esMethBody').innerHTML=ES_METHOD.map(m=>'<p><b>'+esc(m[0])+'.</b> '+esc(m[1])+'</p>').join('');
+  esPickedUI(); document.getElementById('esFilterN').textContent='Trees shown now: '+esScopes().filter.label;
+  stats.queryFeatureCount(withGeom({where:curWhere()})).then(n=>{ if(!_esBusy) document.getElementById('esFilterN').textContent='Trees shown now: '+esScopes().filter.label+' ('+n.toLocaleString()+')'; }).catch(()=>{});
+}
+function closeEs(){ _esRun++; if(_esBusy){ _esBusy=false; document.getElementById('esGo').disabled=false; esSay(''); } document.getElementById('esPanel').classList.add('hidden'); }
+async function esFetch(q,live,say){
+  const total=await stats.queryFeatureCount(Object.assign({},q)); if(!live()) return null;
+  const all=[], page=2000;
+  const pull=async(part,want)=>{ for(let start=0;start<want;){
+    const r=await stats.queryFeatures(Object.assign({},part,{outFields:[stats.objectIdField].concat(ES_FIELDS),returnGeometry:false,orderByFields:[stats.objectIdField],num:page,start:start}));
+    if(!live()) return; if(!r.features.length) break;
+    r.features.forEach(f=>all.push(f.attributes)); start+=r.features.length; say(all.length,total); } };
+  if(q.objectIds) for(let i=0;i<q.objectIds.length;i+=500){ const ids=q.objectIds.slice(i,i+500); await pull(Object.assign({},q,{objectIds:ids}),ids.length); if(!live()) return null; }
+  else await pull(q,total);
+  if(live() && all.length!==total) throw new Error('Only '+all.length.toLocaleString()+' of '+total.toLocaleString()+' trees arrived. Please try again.');
+  return live()?all:null;
+}
+function esTotal(rows,light){
+  const keys=['leaf','canopy','store','seq','oxygen','runoff','air','storeValue','seqValue','runoffValue','airValue','yearly'].concat(ES_RATES.air.map(p=>p.id));
+  const zero=()=>{ const o={n:0}; keys.forEach(k=>o[k]=0); return o; };
+  const R={light:light, total:zero(), species:{}, trees:[], rows:rows.length, gone:0, noDbh:0, dead:0, noCond:0, noCrown:0, group:0, huge:[]};
+  rows.forEach(a=>{ const t=esTree(a,light);
+    if(t.skip){ if(t.skip==='gone') R.gone++; else R.noDbh++; return; }
+    const k=t.name||'Unidentified', s=R.species[k]||(R.species[k]=Object.assign(zero(),{common:{}}));
+    s.common[a.COMMON||'']=(s.common[a.COMMON||'']||0)+1;
+    [R.total,s].forEach(o=>{ o.n++; keys.forEach(x=>o[x]+=t[x]); });
+    R.dead+=t.dead; R.noCond+=t.noCond; R.noCrown+=t.noCrown; if(t.level==='group') R.group++; if(parseFloat(a.DBH)>160) R.huge.push(a);
+    R.trees.push([a,t]); });
+  return R;
+}
+async function esCalculate(){
+  if(_esBusy) return; const key=esScopeKey(), sc=esScopes()[key], light=document.getElementById('esLight').value, run=++_esRun, live=()=>run===_esRun;
+  _esBusy=true; _esResult=null; document.getElementById('esGo').disabled=true; document.getElementById('esOut').innerHTML=''; esSay('Reading trees\u2026');
+  try{
+    const rows=await esFetch(sc.query(),live,(n,t)=>esSay('Reading trees\u2026 '+n.toLocaleString()+' of '+t.toLocaleString())); if(!rows) return;
+    if(!rows.length){ esSay('There are no trees in this selection.',true); return; }
+    const R=esTotal(rows,light); R.scope=sc.label; R.when=new Date(); _esResult=R;
+    if(!R.total.n){ esSay('None of these '+rows.length.toLocaleString()+' trees can be calculated: '+esLeftOut(R)+'.',true); _esResult=null; return; }
+    esSay(''); esRender(R);
+  }catch(e){ if(live()){ console.error('Ecosystem services:',e); esSay('The trees could not be read: '+gdbErr(e),true); } }
+  finally{ if(live()){ _esBusy=false; document.getElementById('esGo').disabled=false; } }
+}
+function esLeftOut(R){ return [R.gone?R.gone.toLocaleString()+' removed or stumps':'', R.noDbh?R.noDbh.toLocaleString()+' with no trunk diameter':''].filter(Boolean).join(', '); }
+const esKg=v=>v>=10000?(v/1000).toLocaleString(undefined,{maximumFractionDigits:v>=1e6?0:1})+' t':v.toLocaleString(undefined,{maximumFractionDigits:v>=100?0:v>=1?1:3})+' kg';
+const esNum=(v,u)=>v.toLocaleString(undefined,{maximumFractionDigits:v>=100?0:v>=1?1:2})+' '+u;
+const esCad=v=>'$'+v.toLocaleString(undefined,{minimumFractionDigits:v<100?2:0,maximumFractionDigits:v<100?2:0});
+function esRowsFor(t){
+  return [['Carbon stored (total to date)',esKg(t.store),esCad(t.storeValue),'i-Tree equations','Equal to '+esKg(t.store*44/12)+' of CO\u2082'],
+    ['Carbon taken up each year',esKg(t.seq),esCad(t.seqValue),'i-Tree equations','Equal to '+esKg(t.seq*44/12)+' of CO\u2082 a year'],
+    ['Air pollution removed each year',esKg(t.air),esCad(t.airValue),'Newmarket i-Tree rate',ES_RATES.air.map(p=>p.name.replace(/^.*\((.*)\)$/,'$1')+' '+esKg(t[p.id])).join(', ')],
+    ['Runoff avoided each year',esNum(t.runoff,'m\u00b3'),esCad(t.runoffValue),'Newmarket i-Tree rate','Rain kept out of the storm sewers'],
+    ['Oxygen produced each year',esKg(t.oxygen),'','i-Tree equations','Before losses from trees that die'],
+    ['Leaf area',esNum(t.leaf,'m\u00b2'),'','i-Tree equations','One side of every leaf']];
+}
+function esNotes(R){
+  const n=[], lo=esLeftOut(R); if(lo) n.push('Left out: '+lo+'.');
+  if(R.dead) n.push(R.dead.toLocaleString()+' standing dead trees count for stored carbon only.');
+  if(R.noCrown) n.push(R.noCrown.toLocaleString()+' trees have no crown width, so it was estimated from the trunk.');
+  if(R.noCond) n.push(R.noCond.toLocaleString()+' trees have no condition, so i-Tree\u2019s default of 13% dieback was used.');
+  if(R.group) n.push(R.group.toLocaleString()+' trees have no carbon equation for their species, genus or family, so the average for broadleaf trees or conifers was used.');
+  if(R.huge.length) n.push('Please check the trunk diameter of '+R.huge.slice(0,5).map(a=>'tree '+(a.TREENUM_NEW||'with no number')+' ('+a.DBH+' cm)').join(', ')+(R.huge.length>5?' and '+(R.huge.length-5)+' more':'')+'. A wrong value adds a lot of carbon.');
+  return n;
+}
+function esCommon(s){ return Object.entries(s.common).sort((a,b)=>b[1]-a[1])[0][0]; }
+function esSpecies(R){ return Object.entries(R.species).sort((a,b)=>b[1].yearly-a[1].yearly); }
+function esRender(R){
+  const t=R.total, top=esSpecies(R), out=document.getElementById('esOut');
+  out.innerHTML='<div class="eshead"><div class="esbig">'+esCad(t.yearly)+' <span>a year</span></div><div class="idsub" style="margin:2px 0 0">'+t.n.toLocaleString()+' trees \u00b7 '+esc(R.scope)+' \u00b7 '+esc(ES_LIGHT[R.light].label.toLowerCase())+'. Carbon uptake, cleaner air and avoided runoff, in Canadian dollars.</div></div>'
+    +'<div class="eswrap"><table class="estab"><thead><tr><th>Service</th><th>Amount</th><th>Value</th></tr></thead><tbody>'+esRowsFor(t).map(r=>'<tr><td><b>'+r[0]+'</b><div class="essub">'+esc(r[4])+'</div><div class="esbasis">'+r[3]+'</div></td><td>'+r[1]+'</td><td>'+(r[2]||'\u2014')+'</td></tr>').join('')+'</tbody></table></div>'
+    +'<div class="esh3">Species giving the most each year</div><div class="eswrap"><table class="estab"><thead><tr><th>Species</th><th>Trees</th><th>Carbon / yr</th><th>Value / yr</th></tr></thead><tbody>'
+    +top.slice(0,10).map(([k,s])=>'<tr><td><b>'+esc(esCommon(s)||k)+'</b><div class="essub"><i>'+esc(k)+'</i></div></td><td>'+s.n.toLocaleString()+'</td><td>'+esKg(s.seq)+'</td><td>'+esCad(s.yearly)+'</td></tr>').join('')+'</tbody></table></div>'
+    +'<ul class="esnotes">'+esNotes(R).map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>'
+    +'<button class="dl" id="esXlsx" onclick="esDownload()">Download Excel (totals, species, every tree)</button>';
+}
+const ES_METHOD=[
+  ['What this is','An estimate that follows the published i-Tree Eco methods. It is not output from the i-Tree Eco program. For official figures, run the inventory through i-Tree Eco.'],
+  ['Carbon stored','i-Tree\u2019s dry-weight equation for the species, or the average for its genus, its family, or all broadleaf trees or conifers. Half of dry weight is carbon. Open-grown trees are reduced by 20%. i-Tree\u2019s wood-density adjustment is not applied.'],
+  ['Carbon taken up','The added carbon when the trunk grows by one year: 0.84 cm x 149/153 frost-free days, divided by 1.78 if partly shaded or 2.26 under a closed canopy, and slowed for poor condition. i-Tree also sorts species into slow, moderate and fast growers; the moderate rate is used for every species here.'],
+  ['Leaf area','i-Tree\u2019s crown regression, from crown width, crown height and a shading value for the species. Crown height is not in the inventory, so i-Tree\u2019s own equation estimates it from the trunk.'],
+  ['Air pollution and runoff','Leaf area x the rate per m\u00b2 of leaf that i-Tree Eco found next door in Newmarket (2019 weather and air quality). i-Tree Eco would model Aurora hour by hour.'],
+  ['Condition','Crown dieback is not recorded, so it is read from Overall health: Good 5%, Satisfactory 18%, Potential trouble 38%, Declining 63%, Death imminent 87%. This match was chosen for this app.'],
+  ['Values','Canadian dollars, from the Newmarket study: $1,066 a tonne of carbon, $2.325 a m\u00b3 of runoff, and per tonne: PM2.5 $375,300, O\u2083 $10,810, CO $1,690, NO\u2082 $1,610, SO\u2082 $590.'],
+  ['Not included','Building energy savings (needs each tree\u2019s distance and direction from buildings), replacement value, and emissions from leaves.'],
+  ['Sources','USDA Forest Service, Understanding i-Tree (NRS-200) and UFORE Methods; LSRCA, Newmarket urban forest study technical report; Town of Aurora Urban Forest Study, 2014.']];
+function esDownload(){
+  const R=_esResult; if(!R) return; if(typeof XLSX==='undefined'){ alert('Excel library is still loading \u2014 try again in a few seconds.'); return; }
+  const r2=(v,d)=>{ const p=Math.pow(10,d==null?2:d); return Math.round(v*p)/p; }, t=R.total, wb=XLSX.utils.book_new();
+  const add=(name,rows,w)=>{ const ws=XLSX.utils.aoa_to_sheet(rows); ws['!cols']=w.map(x=>({wch:x})); XLSX.utils.book_append_sheet(wb,ws,name); };
+  add('Summary',[['Ecosystem services: '+R.scope],['Calculated',R.when.toLocaleString()],['Growing conditions',ES_LIGHT[R.light].label],['Trees calculated',t.n],[],
+    ['Service','Amount','Unit','Value (C$)','Basis'],
+    ['Carbon stored (total to date)',r2(t.store),'kg',r2(t.storeValue),'i-Tree equations'],['Carbon taken up',r2(t.seq),'kg/yr',r2(t.seqValue),'i-Tree equations'],
+    ['Air pollution removed',r2(t.air),'kg/yr',r2(t.airValue),'Newmarket i-Tree rate']].concat(ES_RATES.air.map(p=>['   '+p.name,r2(t[p.id],3),'kg/yr',r2(t[p.id]*p.price/1000),'Newmarket i-Tree rate']),
+    [['Runoff avoided',r2(t.runoff),'m\u00b3/yr',r2(t.runoffValue),'Newmarket i-Tree rate'],['Oxygen produced',r2(t.oxygen),'kg/yr','','i-Tree equations'],['Leaf area',r2(t.leaf),'m\u00b2','','i-Tree equations'],
+    ['Yearly value (carbon taken up, air, runoff)','','',r2(t.yearly),''],[]],esNotes(R).map(x=>[x])),[44,16,10,16,26]);
+  const H=['Carbon stored (kg)','Carbon taken up (kg/yr)','Air pollution removed (kg/yr)','Runoff avoided (m\u00b3/yr)','Oxygen (kg/yr)','Leaf area (m\u00b2)','Carbon stored value (C$)','Yearly value (C$)'];
+  const V=s=>[r2(s.store),r2(s.seq),r2(s.air,3),r2(s.runoff,3),r2(s.oxygen),r2(s.leaf,1),r2(s.storeValue),r2(s.yearly)];
+  add('By species',[['Common name','Scientific name','Trees'].concat(H)].concat(esSpecies(R).map(([k,s])=>[esCommon(s),k,s.n].concat(V(s)))),[26,28,8].concat(H.map(()=>18)));
+  const lev={species:'Species',genus:'Genus average',family:'Family average',group:'Broadleaf or conifer average'};
+  add('Trees',[['Tree #','Common name','Scientific name','DBH (cm)','Height (m)','Crown (m)','Overall health','Park','Address'].concat(H,['Carbon equation'])].concat(R.trees.map(([a,s])=>[a.TREENUM_NEW,a.COMMON,s.name,a.DBH,a.HEIGHT,a.CROWDIAM,a.OVERHEAL,a.PARKNAM,a.ADDRESS].concat(V(s),[lev[s.level]]))),[10,24,26,9,9,9,16,20,24].concat(H.map(()=>18),[26]));
+  add('Method',[['Item','How it was done']].concat(ES_METHOD),[24,140]);
+  saveFileNow(new Blob([XLSX.write(wb,{bookType:'xlsx',type:'array'})],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),'Aurora_Ecosystem_Services_'+new Date().toISOString().slice(0,10)+'.xlsx');
 }
 
 /* ---- canopy analytics: DBH histogram, canopy cover, benefit estimates ---- */
