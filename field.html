@@ -757,12 +757,17 @@ function _persistFreq(){ try{
 }catch(e){} }
 // record that a value was chosen from a domain picker (so frequent picks rise to the top)
 function recordDomainPick(dkey, code){ if(code==null||code==='')return; domainFreq[dkey]=domainFreq[dkey]||{}; const k=String(code); domainFreq[dkey][k]=(domainFreq[dkey][k]||0)+1; _persistFreq(); }
+// The tree layer's Latin fields are GENERA (genus), SPECIES (second part only, e.g. "platanoides") and FAMILY.
+// The species list says "none" where the name covers a whole genus (e.g. "Ash"): store that as "sp.".
+function taxoKey(n){ const k=String(n==null?'':n).trim().toLowerCase().replace(/[\u2018\u2019]/g,"'").replace(/[\u201C\u201D]/g,'"'); return ({'ash sp.':'ash','crabapple':'crab apple'})[k]||k; }
+function taxoFields(a){ const real=v=>{ v=String(v==null?'':v).trim(); return v&&v.toLowerCase()!=='none'?v:null; };
+  const g=real(a.Genus); return {SPECIES:real(a.Species)||(g?'sp.':null), GENERA:g, FAMILY:real(a.Family)}; }
 function loadTaxonomy(){
   if(!taxoLayer) return;
-  taxoLayer.load().then(()=>taxoLayer.queryFeatures({where:"CommonName IS NOT NULL", outFields:["CommonName","Species","Family"], returnGeometry:false, orderByFields:["CommonName"], num:2000}))
+  taxoLayer.load().then(()=>taxoLayer.queryFeatures({where:"CommonName IS NOT NULL", outFields:["CommonName","Species","Family","Genus"], returnGeometry:false, orderByFields:["CommonName"], num:2000}))
     .then(r=>{
       taxoRows=r.features.map(f=>f.attributes).filter(a=>a.CommonName);
-      taxoMap={}; taxoRows.forEach(a=>{ taxoMap[String(a.CommonName).toLowerCase()]={SPECIES2:a.Species, FAMILY:a.Family}; });
+      taxoMap={}; taxoRows.forEach(a=>{ taxoMap[taxoKey(a.CommonName)]=taxoFields(a); });
       ['species'].forEach(id=>{const dl=document.getElementById(id); if(dl) dl.innerHTML=speciesOptions();});
     }).catch(()=>{});
 }
@@ -1096,16 +1101,16 @@ function fillAddressFromParcel(point){
 /* ---- auto-populated / calculated fields ---- */
 function dbhDerived(dbh){
   const d=parseFloat(dbh);
-  if(isNaN(d)||d<=0) return {HEIGHT:null,CROWNDIAM:null,AGECLASS:null};
-  return { HEIGHT:Math.round((2.62+0.314*d)*100)/100, CROWNDIAM:Math.round((1.68+0.202*d)*100)/100, AGECLASS:Math.ceil(d/10)*10 };
+  if(isNaN(d)||d<=0) return {HEIGHT:null,CROWDIAM:null,AGECLASS:null};
+  return { HEIGHT:Math.round((2.62+0.314*d)*100)/100, CROWDIAM:Math.round((1.68+0.202*d)*100)/100, AGECLASS:Math.ceil(d/10)*10 };
 }
 function taxoLookup(common){
   if(!common) return Promise.resolve({});
-  const hit=taxoMap[String(common).toLowerCase()];
+  const hit=taxoMap[taxoKey(common)];
   if(hit) return Promise.resolve(hit);
   if(!taxoLayer) return Promise.resolve({});
-  return taxoLayer.load().then(()=>taxoLayer.queryFeatures({where:"CommonName = '"+String(common).replace(/'/g,"''")+"'", outFields:["Species","Family"], returnGeometry:false, num:1}))
-    .then(r=>{ if(!r.features.length) return {}; const a=r.features[0].attributes; return {SPECIES2:a.Species, FAMILY:a.Family}; })
+  return taxoLayer.load().then(()=>taxoLayer.queryFeatures({where:"CommonName = '"+String(common).replace(/'/g,"''")+"'", outFields:["Species","Family","Genus"], returnGeometry:false, num:1}))
+    .then(r=>{ return r.features.length ? taxoFields(r.features[0].attributes) : {SPECIES:null, GENERA:null, FAMILY:null}; })
     .catch(()=>({}));
 }
 function computeGridXY(point){
@@ -1297,7 +1302,7 @@ function editInsp(idx){
 function openEditTree(){
   const g=selectedGraphic; if(!g)return; const a=g.attributes; editPhotoFiles=[];
   capturePreEdit(a);
-  derived={SPECIES2:a.SPECIES2, FAMILY:a.FAMILY, HEIGHT:a.HEIGHT, CROWNDIAM:a.CROWNDIAM, AGECLASS:a.AGECLASS, GRID:a.GRID, X:a.X, Y:a.Y};
+  derived={SPECIES:a.SPECIES, GENERA:a.GENERA, FAMILY:a.FAMILY, HEIGHT:a.HEIGHT, CROWDIAM:a.CROWDIAM, AGECLASS:a.AGECLASS, GRID:a.GRID, X:a.X, Y:a.Y};
   setHead('TREE · EDIT CURRENT STATE',val(a.COMMON)!=='—'?a.COMMON:'Tree','Overwrites the persistent tree record',healthColor(a.OVERHEAL));
   document.getElementById('shBody').innerHTML=`
     <div class="photoblock"><label class="photobtn" id="e_photowrap"><input type="file" accept="image/*" capture="environment" id="e_photo" onchange="onEditPhoto(event)"><svg viewBox="0 0 24 24" fill="none"><path d="M4 8h3l1.5-2h7L17 8h3v11H4V8Z" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.4" stroke="currentColor" stroke-width="1.9"/></svg><div class="big">\uD83D\uDCF7 Take a photo</div><div class="sm">Press here to open the camera</div></label><input type="file" accept="image/*" multiple id="e_photolib" onchange="onEditPhoto(event)" style="display:none"><div class="liblink" onclick="document.getElementById('e_photolib').click()">or attach from library</div><div id="e_photoprev" class="photogrid"></div></div>
@@ -1319,12 +1324,12 @@ function openEditTree(){
   openSheet();
   renderAuto();
   if(g.geometry) computeGridXY(g.geometry).then(o=>{Object.assign(derived,o);renderAuto();});
-  // rendered features may omit SPECIES2/CROWNDIAM/HEIGHT — fetch the full record and refresh the preview
+  // rendered features may omit SPECIES/CROWDIAM/HEIGHT — fetch the full record and refresh the preview
   const _oid = treeLayer && a[treeLayer.objectIdField];
   if(_oid!=null){ treeLayer.queryFeatures({objectIds:[_oid], outFields:["*"], returnGeometry:false}).then(r=>{
     if(!r.features.length) return; const fa=r.features[0].attributes; Object.assign(g.attributes, fa);
     capturePreEdit(fa);
-    Object.assign(derived, {SPECIES2:fa.SPECIES2, FAMILY:fa.FAMILY, HEIGHT:fa.HEIGHT, CROWNDIAM:fa.CROWNDIAM, AGECLASS:fa.AGECLASS});
+    Object.assign(derived, {SPECIES:fa.SPECIES, GENERA:fa.GENERA, FAMILY:fa.FAMILY, HEIGHT:fa.HEIGHT, CROWDIAM:fa.CROWDIAM, AGECLASS:fa.AGECLASS});
     renderAuto();
   }).catch(()=>{}); }
 }
@@ -1461,8 +1466,11 @@ function saveTree(){
   recordSpecies(gv('e_COMMON')); if(gv('e_DBH')!=='') recordDbh(parseFloat(gv('e_DBH')));
   const btn=document.getElementById('e_save'); if(btn){btn.disabled=true; btn.textContent='Saving…';}
   Promise.resolve(taxoLookup(gv('e_COMMON')).then(t=>Object.assign(derived,t))).then(()=>{
-    Object.assign(g.attributes, {HEIGHT:derived.HEIGHT, CROWNDIAM:derived.CROWNDIAM, AGECLASS:derived.AGECLASS,
-      SPECIES2:derived.SPECIES2, FAMILY:derived.FAMILY, GRID:derived.GRID, X:derived.X, Y:derived.Y});
+    // keep what is recorded unless it is blank or the value it depends on (common name, DBH) changed
+    const was=_preEdit||{}, sameName=String(was.COMMON||'')===String(g.attributes.COMMON||''), sameDbh=was.DBH!=null && Number(was.DBH)===g.attributes.DBH;
+    const keep=(f,same)=>{ const cur=g.attributes[f]; return same && (cur===undefined || (cur!==null && String(cur).trim()!=='' && cur!==0)) ? cur : (derived[f]==null?null:derived[f]); };
+    Object.assign(g.attributes, {HEIGHT:derived.HEIGHT, CROWDIAM:keep('CROWDIAM',sameDbh), AGECLASS:derived.AGECLASS,
+      SPECIES:keep('SPECIES',sameName), GENERA:keep('GENERA',sameName), FAMILY:keep('FAMILY',sameName), GRID:derived.GRID, X:derived.X, Y:derived.Y});
     // stamp the inspection date to today so the tree shows "last inspected today", appears in the
     // today filter, and drops out of the yellow "not visited" highlight. Set BOTH date fields —
     // exactly like the new-tree save does (which is why new trees already show correctly).
@@ -1600,13 +1608,13 @@ function saveNewTree(){
     WOUNCANK:gv('n_WOUNCANK'), DEADDECAY:gv('n_DEADDECAY'), FAILPOTE:gv('n_FAILPOTE'),
     PESTDISEAS:gvField('n_PESTDISEAS'), IMPEDMNT:gvField('n_IMPEDMNT'), RECOTREA:gv('n_RECOTREA') });
   // ensure taxonomy resolved before writing
-  Promise.resolve(derived.SPECIES2!==undefined?derived:taxoLookup(common).then(t=>Object.assign(derived,t))).then(()=>{
+  taxoLookup(common).then(t=>Object.assign(derived,t)).then(()=>{
   const g=new GraphicC({geometry:provisional.geometry, attributes:{
     COMMON:common, DBH:gv('n_DBH')?parseFloat(gv('n_DBH')):null, HEIGHT:derived.HEIGHT,
     OVERHEAL:gv('n_OVERHEAL'), SITELOCA:gv('n_SITELOCA'), ADDRESS:pendingAddress||null, COMMENTS:gv('n_COMMENTS'),
     STRUDEFE:gv('n_STRUDEFE'), WOUNCANK:gv('n_WOUNCANK'), DEADDECAY:gv('n_DEADDECAY'),
     FAILPOTE:gv('n_FAILPOTE'), PESTDISEAS:gvField('n_PESTDISEAS'), IMPEDMNT:gvField('n_IMPEDMNT'), RECOTREA:gv('n_RECOTREA'),
-    SPECIES2:derived.SPECIES2, FAMILY:derived.FAMILY, CROWNDIAM:derived.CROWNDIAM, AGECLASS:derived.AGECLASS,
+    SPECIES:derived.SPECIES, GENERA:derived.GENERA, FAMILY:derived.FAMILY, CROWDIAM:derived.CROWDIAM, AGECLASS:derived.AGECLASS,
     GRID:derived.GRID, X:derived.X, Y:derived.Y, TREENUM_NEW:derived.TREENUM_NEW, [CONFIG.parkTargetField]:(derived.PARKNAM||null), [CONFIG.streetTargetField]:(derived.STREET||null), [CONFIG.distTargetField]:(derived.ROADDIST==null?null:derived.ROADDIST),
     // stamp the inventory date so new trees appear under date filters (Field Maps sets this too).
     // DATE_NEW = most-recent inspection date (what the dashboard filters on); DATE_ = original date.

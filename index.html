@@ -743,8 +743,8 @@ function photoCreator(event){
     const ds=fmtD(findDate(o));
     dateLine.innerHTML = ds ? 'Last inspected: <b>'+ds+'</b>' : '';
     detBox.innerHTML='<div class="pop-h">Details</div>'+tbl([
-      ['Tree #',o.TREENUM_NEW],['Species',o.SPECIES2],['Common name',o.COMMON],['DBH (cm)',o.DBH],['Height (m)',o.HEIGHT],
-      ['Crown diameter (m)',o.CROWNDIAM],['Age class',o.AGECLASS],['Site',o.SITELOCA],['Address',o.ADDRESS],['Park',o.PARKNAM]]);
+      ['Tree #',o.TREENUM_NEW],['Species',o.SPECIES],['Common name',o.COMMON],['DBH (cm)',o.DBH],['Height (m)',o.HEIGHT],
+      ['Crown diameter (m)',o.CROWDIAM],['Age class',o.AGECLASS],['Site',o.SITELOCA],['Address',o.ADDRESS],['Park',o.PARKNAM]]);
     condBox.innerHTML='<div class="pop-h">Condition &amp; defects</div>'+tbl([
       ['Overall health',o.OVERHEAL],['Structural',o.STRUDEFE],['Wound / canker',o.WOUNCANK],
       ['Dead / decay',o.DEADDECAY],['Failure potential',o.FAILPOTE],['Pest / disease',o.PESTDISEAS],
@@ -1249,12 +1249,17 @@ function onTaxoInput(){ const inp=document.getElementById('ed_COMMON'); const q=
   renderTaxoList(q?taxoList.filter(n=>String(n).toLowerCase().indexOf(q)>=0):taxoList);
   const m=document.getElementById('ed_COMMON_menu'); if(m)m.classList.add('show'); }
 function pickTaxo(v){ const inp=document.getElementById('ed_COMMON'); if(inp)inp.value=v; const m=document.getElementById('ed_COMMON_menu'); if(m)m.classList.remove('show'); }
+// The tree layer's Latin fields are GENERA (genus), SPECIES (second part only, e.g. "platanoides") and FAMILY.
+// The species list says "none" where the name covers a whole genus (e.g. "Ash"): store that as "sp.".
+function taxoKey(n){ const k=String(n==null?'':n).trim().toLowerCase().replace(/[\u2018\u2019]/g,"'").replace(/[\u201C\u201D]/g,'"'); return ({'ash sp.':'ash','crabapple':'crab apple'})[k]||k; }
+function taxoFields(a){ const real=v=>{ v=String(v==null?'':v).trim(); return v&&v.toLowerCase()!=='none'?v:null; };
+  const g=real(a.Genus); return {SPECIES:real(a.Species)||(g?'sp.':null), GENERA:g, FAMILY:real(a.Family)}; }
 function loadTaxonomy(){
   if(!taxoLayer) return;
-  taxoLayer.load().then(()=>taxoLayer.queryFeatures({where:"CommonName IS NOT NULL", outFields:["CommonName","Species","Family"], returnGeometry:false, orderByFields:["CommonName"], num:3000}))
+  taxoLayer.load().then(()=>taxoLayer.queryFeatures({where:"CommonName IS NOT NULL", outFields:["CommonName","Species","Family","Genus"], returnGeometry:false, orderByFields:["CommonName"], num:3000}))
     .then(r=>{ taxoMap={}; taxoList=[];
       r.features.forEach(f=>{ const a=f.attributes; if(a.CommonName){ const cn=String(a.CommonName);
-        taxoMap[cn.toLowerCase()]={SPECIES2:a.Species, FAMILY:a.Family, GENERA:(a.Species?String(a.Species).trim().split(/\s+/)[0]:null)};
+        taxoMap[taxoKey(cn)]=taxoFields(a);
         taxoList.push(cn); } });
       taxoList.sort((x,y)=>String(x).localeCompare(String(y)));
       let dl=document.getElementById('taxoDatalist'); if(!dl){ dl=document.createElement('datalist'); dl.id='taxoDatalist'; document.body.appendChild(dl); }
@@ -1274,6 +1279,7 @@ function editFormHTML(o){
   return '<div class="edwarn">Corrections overwrite the tree record. Use only to fix mistakes \u2014 real changes should be logged as a new inspection in the field app.</div>'
     + '<div class="edl">Species (common name)'
       + '<input id="ed_COMMON" value="'+esc(o.COMMON==null?'':o.COMMON)+'" autocomplete="off" oninput="onTaxoInput()" onfocus="onTaxoFocus()" placeholder="Type to search the taxonomy">'
+      + '<input type="hidden" id="ed_DBH_orig" value="'+esc(o.DBH==null?'':o.DBH)+'"><input type="hidden" id="ed_CROWDIAM_orig" value="'+esc(o.CROWDIAM==null?'':o.CROWDIAM)+'">'
       + '<input type="hidden" id="ed_COMMON_orig" value="'+esc(o.COMMON==null?'':o.COMMON)+'">'
       + '<div id="ed_COMMON_menu" class="taxomenu"></div>'
       + '</div>'
@@ -1291,13 +1297,13 @@ function saveTreeCorrection(oid, gid, btn){
   // species change → derive Latin / genus / family from the taxonomy
   const commonV=gval('ed_COMMON'), commonOrig=gval('ed_COMMON_orig');
   if(commonV!==undefined && String(commonV).trim()!=='' && String(commonV).trim()!==String(commonOrig||'').trim()){
-    const cv=String(commonV).trim(); upd.COMMON=cv; const t=taxoMap[cv.toLowerCase()];
-    if(t){ if(t.SPECIES2!=null) upd.SPECIES2=t.SPECIES2; if(t.FAMILY!=null) upd.FAMILY=t.FAMILY; if(t.GENERA!=null) upd.GENERA=t.GENERA; }
+    const cv=String(commonV).trim(); upd.COMMON=cv; const t=taxoMap[taxoKey(cv)];
+    if(t){ Object.assign(upd,t); }
     else { taxoMiss=cv; }
   }
   ['OVERHEAL','STRUDEFE','WOUNCANK','DEADDECAY','FAILPOTE','PESTDISEAS','IMPEDMNT','RECOTREA','SITELOCA','ADDRESS','COMMENTS'].forEach(f=>{ const v=gval('ed_'+f); if(v!==undefined) upd[f]=(v===''?null:v); });
   const dbhV=gval('ed_DBH');
-  if(dbhV!==undefined && String(dbhV).trim()!==''){ const d=parseFloat(dbhV); if(!isNaN(d)){ upd.DBH=d; upd.HEIGHT=Math.round((2.62+0.314*d)*100)/100; upd.CROWNDIAM=Math.round((1.68+0.202*d)*100)/100; upd.AGECLASS=Math.ceil(d/10)*10; } }
+  if(dbhV!==undefined && String(dbhV).trim()!==''){ const d=parseFloat(dbhV); if(!isNaN(d)){ upd.DBH=d; upd.HEIGHT=Math.round((2.62+0.314*d)*100)/100; if(!(parseFloat(gval('ed_CROWDIAM_orig'))>0 && parseFloat(gval('ed_DBH_orig'))===d)) upd.CROWDIAM=Math.round((1.68+0.202*d)*100)/100;   /* keep a recorded crown unless the DBH changed */ upd.AGECLASS=Math.ceil(d/10)*10; } }
   const syncInsp=document.getElementById('ed_sync') && document.getElementById('ed_sync').checked;
   if(!window.confirm('Save these corrections to the tree record'+(syncInsp?' and the latest inspection snapshot':'')+'?')) return;
   if(btn){ btn.disabled=true; btn.textContent='Saving\u2026'; }
@@ -2625,7 +2631,7 @@ function openCanopy(){
   document.getElementById('canopyStats').innerHTML='';
   const W=curWhere();
   const sub=document.getElementById('canopySub');
-  Promise.all([groupCountLiving("DBH",W),groupCountLiving("CROWNDIAM",W),groupCountLiving("COMMON",W),groupCountLiving("GENERA",W),groupCountLiving("FAMILY",W)]).then(([dbhRows,crownRows,spRows,genRows,famRows])=>{
+  Promise.all([groupCountLiving("DBH",W),groupCountLiving("CROWDIAM",W),groupCountLiving("COMMON",W),groupCountLiving("GENERA",W),groupCountLiving("FAMILY",W)]).then(([dbhRows,crownRows,spRows,genRows,famRows])=>{
     const NB=21;               // 0-5,5-10,...,95-100,100+
     const bins=new Array(NB).fill(0); let total=0,sumDbh=0,maxDbh=0;
     dbhRows.forEach(r=>{ const d=parseFloat(r.k); if(isNaN(d))return; const idx=Math.min(NB-1,Math.floor(d/5)); bins[idx]+=r.n; total+=r.n; sumDbh+=d*r.n; if(d>maxDbh)maxDbh=d; });
@@ -2633,7 +2639,7 @@ function openCanopy(){
     document.getElementById('histWrap').innerHTML=histSVG(bins,total)
       +'<div class="histlegend"><span><i class="sw" style="background:'+cssv('--sat')+'"></i>Number of trees (left axis)</span><span><i class="ln" style="background:'+cssv('--amber')+'"></i>Cumulative % of trees below (right axis)</span></div>';
 
-    // canopy cover from crown diameters (fall back to DBH-derived crown if CROWNDIAM is empty)
+    // canopy cover from crown diameters (fall back to DBH-derived crown if CROWDIAM is empty)
     let canopyCrown=0,sumCrown=0,nCrown=0;
     crownRows.forEach(r=>{ const c=parseFloat(r.k); if(!isNaN(c)&&c>0){ canopyCrown+=Math.PI*Math.pow(c/2,2)*r.n; sumCrown+=c*r.n; nCrown+=r.n; } });
     let canopyDbh=0; dbhRows.forEach(r=>{ const d=parseFloat(r.k); if(!isNaN(d)&&d>0){ const c=1.68+0.202*d; canopyDbh+=Math.PI*Math.pow(c/2,2)*r.n; } });
@@ -2736,11 +2742,11 @@ function buildTreeReportHTML(a, lon, lat, photo, logs, createF, editF, nPhotos){
   const fmtD=v=>{ if(v==null||v==='')return ''; const d=new Date(v); return isNaN(d)?String(v).slice(0,10):d.toISOString().slice(0,10); };
   const findDate=o=>{ if(o.DATE_NEW!=null&&o.DATE_NEW!=='')return o.DATE_NEW; if(treeDateField&&o[treeDateField]!=null&&o[treeDateField]!=='')return o[treeDateField]; if(o.DATE!=null&&o.DATE!=='')return o.DATE; return null; };
   const row=(k,v)=>(v==null||String(v).trim()===''||String(v).trim().toLowerCase()==='null')?'':'<tr><td class="k">'+E(k)+'</td><td>'+E(v)+'</td></tr>';
-  const details='<table class="rt">'+[row('Tree #',a.TREENUM_NEW),row('Common name',a.COMMON),row('Species',a.SPECIES2),row('Genus',a.GENERA),row('Family',a.FAMILY),row('DBH (cm)',a.DBH),row('Height (m)',a.HEIGHT),row('Crown (m)',a.CROWNDIAM),row('Age class',a.AGECLASS),row('Site',a.SITELOCA),row('Address',a.ADDRESS),row('Park',a.PARKNAM),row('Grid',a.GRID),row('Inspector',a.INSPECTR),row('Last inspected',fmtD(findDate(a)))].join('')+'</table>';
+  const details='<table class="rt">'+[row('Tree #',a.TREENUM_NEW),row('Common name',a.COMMON),row('Species',a.SPECIES),row('Genus',a.GENERA),row('Family',a.FAMILY),row('DBH (cm)',a.DBH),row('Height (m)',a.HEIGHT),row('Crown (m)',a.CROWDIAM),row('Age class',a.AGECLASS),row('Site',a.SITELOCA),row('Address',a.ADDRESS),row('Park',a.PARKNAM),row('Grid',a.GRID),row('Inspector',a.INSPECTR),row('Last inspected',fmtD(findDate(a)))].join('')+'</table>';
   const cond='<table class="rt">'+[row('Overall health',a.OVERHEAL),row('Structural',a.STRUDEFE),row('Wound / canker',a.WOUNCANK),row('Dead / decay',a.DEADDECAY),row('Failure potential',a.FAILPOTE),row('Pest / disease',a.PESTDISEAS),row('Impediment',a.IMPEDMNT),row('Recommended',a.RECOTREA)].join('')+'</table>';
   const cm=(a.COMMENTS==null?'':String(a.COMMENTS).trim());
   const comments='<div class="sec"><h2>Comments</h2><p style="margin:0">'+((cm&&cm.toLowerCase()!=='none')?E(cm):'\u2014')+'</p></div>';
-  const crown=(a.CROWNDIAM&&a.CROWNDIAM>0)?a.CROWNDIAM:(1.68+0.202*(a.DBH||0)); const crownM2=Math.PI*Math.pow(crown/2,2);
+  const crown=(a.CROWDIAM&&a.CROWDIAM>0)?a.CROWDIAM:(1.68+0.202*(a.DBH||0)); const crownM2=Math.PI*Math.pow(crown/2,2);
   const benefits='<table class="rt">'+BEN.map(b=>'<tr><td class="k">'+E(b.label)+'</td><td>'+fmtBen(crownM2*b.rate,b.unit)+'</td></tr>').join('')+'</table><div class="fine">Planning-level estimate: crown area ('+crownM2.toFixed(1)+' m\u00b2) \u00d7 per-m\u00b2 rates \u2014 not official i-Tree figures.</div>';
   // date of a log: the real inspection date if entered; otherwise the system CreationDate (when the log was
   // recorded) — flagged with † so a system timestamp is never mistaken for a field-entered inspection date.
