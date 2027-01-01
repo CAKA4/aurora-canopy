@@ -57,6 +57,8 @@ input[type=date]{color-scheme:light}
 .gdbnote{flex-basis:100%;font-size:11.5px;color:var(--muted);line-height:1.4;margin-top:2px}
 .gdbopt{display:flex;align-items:center;gap:10px;padding:8px 0;font-size:15px;color:var(--text);cursor:pointer}
 .idbox .gdbopt input{width:20px;height:20px;padding:0;margin:0;flex:none}
+.gdbbar{height:8px;border-radius:4px;background:var(--panel2);border:1px solid var(--line);overflow:hidden;margin:7px 0 5px}
+.gdbbar i{display:block;height:100%;background:var(--good)}
 .gdbnote b{color:var(--text);font-weight:600}
 .mapfoot{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:12px}
 .showing{font-size:14px}.showing b{font-family:var(--mono);color:var(--amber);font-size:18px}
@@ -1769,25 +1771,31 @@ function anchorSave(blob, filename){
   document.body.appendChild(a); a.click();
   setTimeout(function(){ try{document.body.removeChild(a);}catch(e){} URL.revokeObjectURL(url); }, 5000);
 }
+// ---- % done for downloads ----
+// Each step of a download owns a slice (from-to) of 0-100, so the number only moves forward. 100 is kept for a finished file.
+function dlPct(from,to,done,total){ return Math.floor(from+(to-from)*(total>0?Math.min(1,Math.max(0,done/total)):0)); }
+function btnPct(btn,label,from,to,done,total,showCount){ btn.textContent=label+' '+dlPct(from,to,done,total)+'%'+(showCount&&total?' ('+done+'/'+total+')':''); }
+function filteredCount(W){ return stats.queryFeatureCount(withGeom({where:W})).catch(()=>0); }
+function zipBlob(zip,onPct){ return zip.generateAsync({type:'blob'}, m=>onPct(m.percent)); }
 // fetch the trees in the current filter (with OBJECTID, number, common name, geometry)
-async function fetchFilteredTrees(progressBtn, label){
-  const W=curWhere();
+async function fetchFilteredTrees(progressBtn, label, toPct){
+  const W=curWhere(), n=progressBtn?await filteredCount(W):0;
   let all=[], start=0, page=1000;
   while(true){
     const res=await stats.queryFeatures(withGeom({where:W, outFields:["OBJECTID","GlobalID","TREENUM_NEW","TREENUMB","COMMON","OVERHEAL","DBH","ADDRESS","INSPECTR"], returnGeometry:true, outSpatialReference:{wkid:4326}, num:page, start:start, orderByFields:["TREENUM_NEW"]}));
-    all=all.concat(res.features); if(progressBtn) progressBtn.textContent=label+' '+all.length;
+    all=all.concat(res.features); if(progressBtn) btnPct(progressBtn,label,0,toPct,all.length,n);
     if(res.features.length<page) break; start+=page; if(start>80000) break;
   }
   return all;
 }
 
 // ---- geospatial export: GeoJSON + real shapefile for the current query ----
-async function fetchFilteredTreesFull(progressBtn, label){
-  const W=curWhere();
+async function fetchFilteredTreesFull(progressBtn, label, toPct){
+  const W=curWhere(), n=progressBtn?await filteredCount(W):0;
   let all=[], start=0, page=1000;
   while(true){
     const res=await stats.queryFeatures(withGeom({where:W, outFields:["*"], returnGeometry:true, outSpatialReference:{wkid:4326}, num:page, start:start, orderByFields:["TREENUM_NEW"]}));
-    all=all.concat(res.features); if(progressBtn) progressBtn.textContent=label+' '+all.length;
+    all=all.concat(res.features); if(progressBtn) btnPct(progressBtn,label,0,toPct,all.length,n);
     if(res.features.length<page) break; start+=page; if(start>80000) break;
   }
   return all;
@@ -1850,9 +1858,9 @@ async function downloadGIS(){
   const old=btn.dataset.old||btn.innerHTML; btn.dataset.old=old; btn.disabled=true;
   try{
     btn.textContent='Finding trees…';
-    const feats=await fetchFilteredTreesFull(btn,'Finding trees…');
+    const feats=await fetchFilteredTreesFull(btn,'Finding trees…',80);
     if(!feats.length){ alert('No trees in the current search.'); btn.innerHTML=old; btn.disabled=false; return; }
-    btn.textContent='Building GeoJSON…';
+    btn.textContent='Building files… 80%'; await new Promise(r=>setTimeout(r,0));
     // ---- GeoJSON (WGS84), every tree field ----
     if(!stats.loaded) await stats.load();
     const fields=gisFields(stats, feats[0].attributes);
@@ -1884,15 +1892,14 @@ async function downloadGIS(){
     zip.file('Field_names.csv', '\uFEFF'+[['Shapefile name','Full name','Label','Type','Text cut at 254 characters']].concat(fields.map(f=>[smap[f.name],f.name,f.alias||'',f.type||'',cutFields.indexOf(f.name)>=0?'Yes':''])).map(r=>r.map(q).join(',')).join('\r\n')+'\r\n');
     zip.file('README.txt', "Aurora Urban Tree Inventory \u2014 geospatial export ("+stamp+")\n\nContents:\n  - Aurora_Trees_"+stamp+".geojson  (WGS84 / EPSG:4326 \u2014 opens in ArcGIS Pro, QGIS, etc.)\n"+(shpOk?"  - Aurora_Trees_shapefile_"+stamp+".zip  (ESRI Shapefile set: .shp/.shx/.dbf/.prj/.cpg)\n":"")+"  - Field_names.csv  (each shapefile field name beside its full name)\n\nBoth files hold every field of the tree layer. Inspection records are not included.\nCoordinate system: WGS84 geographic (lon/lat).\n\nShapefile format limits:\n  - Field names are cut to 10 characters. Field_names.csv has the full names.\n  - Text is cut at 254 characters."+(cutFields.length?" Cut in this export: "+cutFields.join(', ')+".":"")+"\n  - A blank number may show as 0 in ArcGIS. The GeoJSON keeps it blank.\n\nNeed a File Geodatabase? Use the Geodatabase button on the dashboard. It keeps full field names and can include the photos.\n");
 
-    btn.textContent='Zipping…';
-    const outBlob=await zip.generateAsync({type:'blob'});
+    const outBlob=await zipBlob(zip,p=>btnPct(btn,'Zipping…',85,99,p,100));
     saveFileNow(outBlob, 'Aurora_Trees_GIS_'+stamp+'.zip', 'application/zip');
     btn.innerHTML=old; btn.disabled=false;
   }catch(err){ btn.innerHTML=old; btn.disabled=false; console.error('GIS export error:',err); alert('GIS export failed: '+(err&&(err.message||err.name)||err)+'\n\n(If this persists, the GeoJSON alone can be exported — tell the developer.)'); }
 }
 
 /* ============================================================
-   GEODATABASE EXPORT  (gdb-v2)
+   GEODATABASE EXPORT  (gdb-v3)
    Main route: ArcGIS Online builds a real .gdb of the current filter (createReplica, syncModel none).
    Backup route: GeoPackage + photos + ArcGIS Pro toolbox, built here (the Plot Card method).
    Both only read the service.
@@ -1901,12 +1908,14 @@ let _gdbRun=0, _gdbBusy=false, _gdbCount=null;
 const _gdbWait=ms=>new Promise(r=>setTimeout(r,ms));
 const _gdbEl=id=>document.getElementById(id);
 function gdbSay(html, bad){ const e=_gdbEl('gdbStatus'); e.innerHTML=html; e.style.color=bad?'var(--dead)':'var(--text)'; e.style.display=html?'':'none'; }
+// progress line with a bar; pct null = working, but how far along is not known
+function gdbProg(pct, text, note){ gdbSay('<b>'+esc(text)+(pct==null?'':' '+pct+'%')+'</b>'+(pct==null?'':'<div class="gdbbar"><i style="width:'+pct+'%"></i></div>')+(note?'<div style="color:var(--muted)">'+esc(note)+'</div>':'')); }
 function gdbErr(e){ const d=e&&e.details, m=d&&(d.messages||d.message); return String((e&&e.message)||e||'unknown error')+(m&&m.length?' — '+[].concat(m).join(' '):''); }
 function gdbLock(on){ _gdbBusy=on; ['gdbGo','gdbAlt','gdbPhotos','gdbInsp'].forEach(i=>_gdbEl(i).disabled=on); }
 async function openGdb(){
   _gdbEl('gdbPanel').classList.remove('hidden');
   if(_gdbBusy) return;
-  gdbSay(''); _gdbEl('gdbSave').innerHTML=''; _gdbCount=null;
+  gdbSay(''); _gdbEl('gdbSave').innerHTML=''; _gdbEl('gdbSave').style.display=''; _gdbCount=null;
   _gdbEl('gdbScope').textContent='Counting trees…';
   try{
     _gdbCount=await stats.queryFeatureCount(withGeom({where:curWhere()}));
@@ -1914,8 +1923,8 @@ async function openGdb(){
   }catch(e){ _gdbEl('gdbScope').textContent='Could not count the trees: '+gdbErr(e); }
 }
 function closeGdb(){
-  if(_gdbBusy && !confirm('Stop the export?')) return;
-  _gdbRun++; gdbLock(false); _gdbEl('gdbPanel').classList.add('hidden');
+  if(_gdbBusy && !confirm(_gdbSave?'Stop saving the file?':'Stop the export?')) return;
+  _gdbRun++; if(_gdbSave) _gdbSave.abort(); gdbLock(false); _gdbEl('gdbPanel').classList.add('hidden');
 }
 function gdbWholeInventory(){ return curWhere()==='1=1' && !_selGeom; }
 // inspections follow their trees through the service's relationship; without one we cannot filter them on the server
@@ -1936,12 +1945,33 @@ function gdbRequest(photos, inspections){
   if(_selGeom){ q.geometry=JSON.stringify(_selGeom.toJSON()); q.geometryType=_selGeom.type==='extent'?'esriGeometryEnvelope':'esriGeometryPolygon'; q.inSR=_selGeom.spatialReference.wkid; }
   return {query:q, allInsp:allInsp};
 }
+// How many records the export will hold: ArcGIS Online counts trees, inspections and photos as they are written, but gives no total.
+async function gdbTotal(photos, inspections, allInsp, live){
+  const where=withGeom({where:curWhere()}), all=allInsp||gdbWholeInventory();
+  const photoCount=async(layer,ids)=>{ let n=0;
+    for(let i=0;i<ids.length && live();i+=1000){ let off=0, more=true;
+      while(more && live()){
+        const d=(await esriRequest(CONFIG.serviceUrl+'/'+layer+'/queryAttachments',{method:'post',query:{f:'json',objectIds:ids.slice(i,i+1000).join(','),resultOffset:off},responseType:'json'})).data||{};
+        if(d.error) throw d.error;
+        const got=(d.attachmentGroups||[]).reduce((t,g)=>t+(g.attachmentInfos||[]).length,0);
+        n+=got; off+=got; more=!!d.exceededTransferLimit && got>0; } }
+    return n; };
+  const tIds=await stats.queryObjectIds(where)||[]; let iIds=[];
+  if(inspections){
+    if(all) iIds=await insp.queryObjectIds({where:'1=1'})||[];
+    else { const T=await gdbPages(stats,Object.assign({},where,{outFields:[stats.objectIdField,'GlobalID'],returnGeometry:false}),live)||[], g=T.map(f=>f.attributes.GlobalID).filter(Boolean);
+      for(let i=0;i<g.length && live();i+=100) iIds=iIds.concat(await insp.queryObjectIds({where:CONFIG.fkField+" IN ('"+g.slice(i,i+100).map(q1).join("','")+"')"})||[]); }
+  }
+  let n=tIds.length+iIds.length;
+  if(photos) n+=(await Promise.all([photoCount(CONFIG.treeLayerId,tIds),photoCount(CONFIG.inspTableId,iIds)])).reduce((a,b)=>a+b,0);
+  return n;
+}
 async function gdbBuild(){
   if(_gdbBusy) return;
   if(!_gdbCount){ gdbSay('There are no trees in the current search.',true); return; }
   if(_gdbEl('gdbPhotos').checked && _gdbCount>2000 && !confirm('Photos for '+_gdbCount.toLocaleString()+' trees will make a very large file and may take a long time or fail. Exporting one area at a time is safer. Continue?')) return;
   const run=++_gdbRun, live=()=>run===_gdbRun, photos=_gdbEl('gdbPhotos').checked, t0=Date.now();
-  gdbLock(true); _gdbEl('gdbSave').innerHTML=''; gdbSay('Asking ArcGIS Online for the geodatabase…');
+  gdbLock(true); _gdbEl('gdbSave').innerHTML=''; _gdbEl('gdbSave').style.display=''; gdbSay('Asking ArcGIS Online for the geodatabase…');
   try{
     await stats.load(); if(!live()) return;                          // relationships are known only once the layer has loaded
     const req=gdbRequest(photos,_gdbEl('gdbInsp').checked);
@@ -1950,6 +1980,7 @@ async function gdbBuild(){
     let url=d.resultUrl||d.responseUrl||d.URL||d.url||'', partial=false, miss=0;
     const statusUrl=d.statusUrl;
     if(!url && !statusUrl) throw new Error('ArcGIS Online did not start the export.');
+    let total=0; gdbTotal(photos,_gdbEl('gdbInsp').checked,req.allInsp,live).then(n=>{ total=n; },e=>console.warn('Geodatabase export: no total, so no % while building',e));
     while(!url){
       await _gdbWait(window._gdbPoll||4000); if(!live()) return;
       if(Date.now()-t0>90*60000) throw new Error('ArcGIS Online did not finish in 90 minutes.');
@@ -1961,7 +1992,10 @@ async function gdbBuild(){
       if(/^failed/i.test(s)) throw new Error('ArcGIS Online reported that the export failed.');
       if(/^completed/i.test(s)){ url=d.resultUrl||d.responseUrl||d.URL||''; partial=/errors/i.test(s); if(!url) throw new Error('The export finished but no file came back.'); break; }
       const sec=Math.round((Date.now()-t0)/1000);
-      gdbSay('ArcGIS Online is building it… '+(sec<60?sec+' s':Math.floor(sec/60)+' min '+(sec%60)+' s')+'<br><span style="color:var(--muted)">'+(photos?'Photos can take several minutes. ':'')+'Keep this page open.</span>');
+      const n=Number(d.recordCount)||0, took=(sec<60?sec+' s':Math.floor(sec/60)+' min '+(sec%60)+' s')+' so far. ', stay='Keep this page open.';
+      // writing the records is 0-80; ArcGIS Online then packs the file and says nothing about how far along that is
+      if(total && n>=total) gdbProg(80,'Finishing the file…',took+'ArcGIS Online gives no % for this last step'+(photos?', which can take several minutes':'')+'. '+stay);
+      else gdbProg(total?dlPct(0,80,n,total):null,'ArcGIS Online is building it…',(total?n.toLocaleString()+' of '+total.toLocaleString()+' records and photos. ':'')+took+stay);
     }
     if(!live()) return;
     const tk=arcgisToken(), host=new URL(url).hostname;
@@ -1969,13 +2003,68 @@ async function gdbBuild(){
     gdbSay('<b>The geodatabase is ready.</b> Unzip it, then open the .gdb in ArcGIS Pro.'
       +(partial?'<br><b>ArcGIS reported some errors, so check the counts.</b>':'')
       +(req.allInsp?'<br>The trees are filtered, but the inspection table holds every inspection.':''));
-    const a=document.createElement('a'); a.href=href; a.target='_blank'; a.rel='noopener noreferrer'; a.className='dl'; a.style.textDecoration='none'; a.textContent='Save geodatabase (.zip)';
-    _gdbEl('gdbSave').appendChild(a);
+    const a=document.createElement('a'); a.href=href; a.target='_blank'; a.rel='noopener noreferrer';
+    if(window.showSaveFilePicker){
+      const b=document.createElement('button'); b.className='dl'; b.textContent='Save geodatabase (.zip)'; b.onclick=()=>gdbSaveFile(href); _gdbEl('gdbSave').appendChild(b);
+      const alt=document.createElement('div'); alt.className='gdbnote'; alt.style.marginTop='10px'; a.style.color='inherit'; a.textContent='Or save it with the browser’s own download'; alt.appendChild(a); _gdbEl('gdbSave').appendChild(alt);
+    }else{ a.className='dl'; a.style.textDecoration='none'; a.textContent='Save geodatabase (.zip)'; _gdbEl('gdbSave').appendChild(a); }
   }catch(e){
     if(!live()) return;
     console.error('Geodatabase export:',e);
     gdbSay('ArcGIS Online would not make the geodatabase: '+esc(gdbErr(e))+'<br>The service may not allow exports for this account. The backup package below does not need that permission.',true);
   }finally{ if(live()) gdbLock(false); }
+}
+
+/* ---- save the finished file with a % done. It streams straight to disk, so a 24 GB file never sits in memory ---- */
+let _gdbSave=null;   // AbortController while a save is running
+const gdbSize=b=>b>=1e9?(b/1e9).toFixed(1)+' GB':b>=1e6?(b/1e6).toFixed(1)+' MB':Math.ceil(b/1e3)+' KB';
+window.addEventListener('beforeunload',e=>{ if(_gdbSave){ e.preventDefault(); e.returnValue=''; } });
+async function gdbSaveFile(href){
+  if(_gdbBusy) return;
+  let file;
+  try{ file=await window.showSaveFilePicker({suggestedName:'Aurora_Trees_geodatabase_'+new Date().toISOString().slice(0,10)+'.zip', types:[{description:'Zip file',accept:{'application/zip':['.zip']}}]}); }
+  catch(e){ if(!e||e.name!=='AbortError') gdbSay('This browser would not open the save window. Use the browser’s own download below.',true); return; }
+  if(_gdbBusy) return;
+  const run=++_gdbRun, live=()=>run===_gdbRun, stop=_gdbSave=new AbortController();
+  gdbLock(true); _gdbEl('gdbSave').style.display='none'; gdbProg(0,'Saving…');
+  let out=null, got=0, total=0, tries=0, shown=0;
+  try{
+    out=await file.createWritable();
+    for(;;){
+      const part=new AbortController(), end=()=>part.abort(); stop.signal.addEventListener('abort',end);
+      let last=Date.now(), disk=false;
+      const watch=setInterval(()=>{ if(!disk && Date.now()-last>60000) end(); },5000);      // no data for a minute: drop the connection and pick up again
+      try{
+        const res=await fetch(href,{signal:part.signal,headers:got?{Range:'bytes='+got+'-'}:{}});
+        if(res.status!==(got?206:200)) throw Object.assign(new Error('ArcGIS Online answered '+res.status+'.'),{fatal:res.status<500});
+        const len=Number(res.headers.get('content-length'))||0;
+        if(!got) total=len; else if(total && len && got+len!==total) throw Object.assign(new Error('The file changed while it was being saved.'),{fatal:true});
+        const rd=res.body.getReader();
+        for(;;){
+          const c=await rd.read(); if(!live()) throw new Error('stopped');
+          if(c.done) break;
+          disk=true; try{ await out.write(c.value); }catch(e){ e.fatal=true; throw e; } disk=false; last=Date.now();
+          got+=c.value.length; tries=0;
+          if(last-shown>300){ shown=last; gdbProg(total?dlPct(0,99,got,total):null,'Saving…',gdbSize(got)+(total?' of '+gdbSize(total):'')+'. Keep this page open.'); }
+        }
+        if(total && got<total) throw new Error('The connection closed early.');
+        break;
+      }catch(e){
+        if(!live() || e.fatal || (!got && tries>=1) || ++tries>6) throw e;
+        gdbProg(total?dlPct(0,99,got,total):null,'Connection lost. Trying again…',gdbSize(got)+' saved so far.');
+        await _gdbWait((window._gdbRetry||3000)*tries); if(!live()) throw e;
+      }finally{ clearInterval(watch); stop.signal.removeEventListener('abort',end); }
+    }
+    if(total && got!==total) throw new Error('The file came back the wrong size.');
+    gdbProg(99,'Finishing the file on this computer…','Keep this page open.');
+    await out.close(); out=null;
+    if(live()) gdbProg(100,'Saved.',file.name+', '+gdbSize(got)+'. Unzip it, then open the .gdb in ArcGIS Pro.');
+  }catch(e){
+    if(out) await out.abort().catch(()=>{});
+    try{ if(file.remove && (await file.getFile()).size===0) await file.remove(); }catch(x){}     // do not leave an empty file behind
+    if(live()){ console.error('Geodatabase save:',e);
+      gdbSay('The file was not saved: '+esc(e&&e.name==='QuotaExceededError'?'there is not enough space on that drive.':gdbErr(e))+'<br>Try again, or use the browser’s own download below.',true); }
+  }finally{ if(_gdbSave===stop) _gdbSave=null; if(live()){ gdbLock(false); _gdbEl('gdbSave').style.display=''; } }
 }
 
 /* ---- backup: GeoPackage (points, WGS 84) ---- */
@@ -2018,10 +2107,10 @@ function writeGpkg(SQL, layers){
 function gdbCols(layer){ const T={double:'REAL',single:'REAL',integer:'INTEGER','small-integer':'INTEGER','big-integer':'INTEGER',date:'DATETIME'};
   return (layer.fields||[]).filter(f=>f.type!=='geometry'&&f.type!=='blob').map(f=>({name:f.name, src:f.name, date:f.type==='date', type:f.type==='oid'?'INTEGER':(T[f.type]||'TEXT')})); }
 function gdbRow(cols, a){ const v={}; cols.forEach(c=>{ let x=a[c.src]; if(x!=null && c.date){ const d=new Date(x); x=isNaN(d)?null:d.toISOString(); } v[c.name]=x; }); return v; }
-async function gdbPages(layer, q, live){
+async function gdbPages(layer, q, live, onRows){
   const all=[]; let start=0; const oid=layer.objectIdField;
   for(;;){ const r=await layer.queryFeatures(Object.assign({outFields:['*'],orderByFields:[oid],num:1000,start:start},q)); if(!live()) return null;
-    all.push.apply(all,r.features); if(!r.features.length || (r.features.length<1000 && !r.exceededTransferLimit)) return all; start+=r.features.length; }
+    all.push.apply(all,r.features); if(onRows) onRows(all.length); if(!r.features.length || (r.features.length<1000 && !r.exceededTransferLimit)) return all; start+=r.features.length; }
 }
 async function gdbPackage(){
   if(_gdbBusy) return;
@@ -2030,26 +2119,28 @@ async function gdbPackage(){
   const photos=_gdbEl('gdbPhotos').checked, wantInsp=_gdbEl('gdbInsp').checked;
   if(photos && _gdbCount>300 && !confirm('This builds the package on this device. Photos for '+_gdbCount.toLocaleString()+' trees could be too much for it, above all on a phone. Continue?')) return;
   const run=++_gdbRun, live=()=>run===_gdbRun;
-  gdbLock(true); _gdbEl('gdbSave').innerHTML='';
+  const pRead=photos?5:50, pInsp=photos?10:90;   // photos take nearly all the time when they are included
+  gdbLock(true); _gdbEl('gdbSave').innerHTML=''; _gdbEl('gdbSave').style.display='';
   try{
     gdbSay('Loading…'); const SQL=await loadSqlJs(); await Promise.all([stats.load(),insp.load()]);
-    gdbSay('Reading trees…');
-    const T=await gdbPages(stats, withGeom({where:curWhere(),returnGeometry:true,outSpatialReference:{wkid:4326}}), live); if(!T) return;
+    gdbProg(0,'Reading trees…');
+    const T=await gdbPages(stats, withGeom({where:curWhere(),returnGeometry:true,outSpatialReference:{wkid:4326}}), live, n=>gdbProg(dlPct(0,pRead,n,_gdbCount),'Reading trees…')); if(!T) return;
     const tCols=gdbCols(stats), iCols=gdbCols(insp), at={}, key={name:'PHOTO_KEY',src:'',type:'TEXT'};
     const trees_=T.map(f=>{ const a=f.attributes, g=f.geometry, o=a[stats.objectIdField];
       const p={oid:o, tag:String(a.TREENUM_NEW||a.TREENUMB||o), lon:g?g.longitude:null, lat:g?g.latitude:null, v:gdbRow(tCols,a)};
       p.v.PHOTO_KEY='T'+o; at[a.GlobalID]=p; return p; });
     const insp_=[];
     if(wantInsp){ const ids=T.map(f=>f.attributes.GlobalID).filter(Boolean);
-      for(let i=0;i<ids.length;i+=100){ gdbSay('Reading inspections… '+Math.min(i+100,ids.length)+' of '+ids.length+' trees');
+      for(let i=0;i<ids.length;i+=100){ gdbProg(dlPct(pRead,pInsp,i,ids.length),'Reading inspections…',Math.min(i+100,ids.length)+' of '+ids.length+' trees');
         const R=await gdbPages(insp,{where:CONFIG.fkField+" IN ('"+ids.slice(i,i+100).map(q1).join("','")+"')",returnGeometry:false},live); if(!R) return;
         R.forEach(f=>{ const a=f.attributes, o=a[insp.objectIdField], t=at[a[CONFIG.fkField]]||{}; const p={oid:o, tag:(t.tag||'tree')+'_insp', lon:t.lon==null?null:t.lon, lat:t.lat==null?null:t.lat, v:gdbRow(iCols,a)}; p.v.PHOTO_KEY='I'+o; insp_.push(p); }); } }
     const zip=new JSZip(), stamp=new Date().toISOString().slice(0,10), base='Aurora_Trees_'+stamp.replace(/-/g,'_');
     let got=0, lost=0;
     if(photos){
       for(const L of [{n:'trees',layer:stats,rows:trees_,k:'T'},{n:'inspections',layer:insp,rows:insp_,k:'I'}]){
+        const pFrom=L.k==='T'?10:(wantInsp?55:95), pTo=L.k==='T'&&wantInsp?55:95;
         const by={}; L.rows.forEach(r=>by[r.oid]=r); const ids=L.rows.map(r=>r.oid), jobs=[], pairs=[];
-        for(let i=0;i<ids.length;i+=100){ gdbSay('Listing '+L.n+' photos…'); const m=await L.layer.queryAttachments({objectIds:ids.slice(i,i+100)}); if(!live()) return;
+        for(let i=0;i<ids.length;i+=100){ gdbProg(pFrom,'Listing '+L.n+' photos…'); const m=await L.layer.queryAttachments({objectIds:ids.slice(i,i+100)}); if(!live()) return;
           Object.keys(m||{}).forEach(o=>(m[o]||[]).forEach((x,j)=>{ if(/^image\//i.test(x.contentType||'image/')) jobs.push({o:o,x:x,j:j+1}); })); }
         let next=0, done=0;
         await Promise.all([0,1,2].map(async()=>{ while(next<jobs.length && live()){ const J=jobs[next++];
@@ -2057,15 +2148,15 @@ async function gdbPackage(){
             const ext=/png/i.test(J.x.contentType||'')?'png':/hei[cf]/i.test(J.x.contentType||'')?'heic':'jpg';
             const fn=(by[J.o].tag+'_'+L.k+J.o+'_'+J.j).replace(/[^A-Za-z0-9_-]/g,'-')+'.'+ext;
             zip.file('photos/'+fn,b,{compression:'STORE'}); pairs.push('"'+L.k+J.o+'","'+fn+'"'); got++; }catch(e){ lost++; }
-          if(live()) gdbSay('Fetching '+L.n+' photos… '+(++done)+' of '+jobs.length); } }));
+          if(live()) gdbProg(dlPct(pFrom,pTo,++done,jobs.length),'Fetching '+L.n+' photos…',done+' of '+jobs.length); } }));
         if(!live()) return;
         if(pairs.length) zip.file('photos_'+L.n+'.csv','PHOTO_KEY,PHOTO\r\n'+pairs.join('\r\n')+'\r\n');
       } }
-    gdbSay('Building the package…');
+    gdbProg(95,'Building the package…');
     zip.file(base+'.gpkg', writeGpkg(SQL,[{name:'trees',cols:tCols.concat(key),rows:trees_},{name:'inspections',cols:iCols.concat(key),rows:insp_}]),{compression:'DEFLATE'});
     zip.file('Aurora_to_Geodatabase.pyt', GDB_PYT_B64, {base64:true});
     zip.file('README.txt','Aurora tree inventory - '+stamp+'\r\nTrees: '+trees_.length+'   Inspections: '+insp_.length+'   Photos: '+got+(lost?'   Photos that could not be fetched: '+lost:'')+'\r\n\r\nTo make the geodatabase in ArcGIS Pro:\r\n1. Unzip this folder.\r\n2. Catalog > Folders > Add Folder Connection, and choose the folder.\r\n3. Expand Aurora_to_Geodatabase.pyt and run "Make geodatabase (with photos)".\r\n\r\nThe .gdb is made beside the GeoPackage, in NAD 1983 UTM Zone 17N, with photos attached.\r\nEach inspection is a point at its tree. QGIS can open the .gpkg directly.\r\n');
-    const blob=await zip.generateAsync({type:'blob'}); if(!live()) return;
+    const blob=await zipBlob(zip,p=>{ if(live()) gdbProg(dlPct(95,99,p,100),'Building the package…'); }); if(!live()) return;
     gdbSay('<b>The package is ready:</b> '+trees_.length+' trees, '+insp_.length+' inspections, '+got+' photos.'+(lost?' <b>'+lost+' photos could not be fetched.</b>':'')+'<br>The README has the steps for ArcGIS Pro.');
     const b=document.createElement('button'); b.className='dl'; b.textContent='Save package (.zip)'; b.onclick=()=>saveFileNow(blob,base+'_package.zip','application/zip'); _gdbEl('gdbSave').appendChild(b);
   }catch(e){ if(!live()) return; console.error('Geodatabase package:',e); gdbSay('The package could not be built: '+esc(gdbErr(e)),true); }
@@ -2085,7 +2176,7 @@ async function downloadPhotos(){
   const old=btn.dataset.old||btn.innerHTML; btn.dataset.old=old; btn.disabled=true;
   try{
     btn.textContent='Finding trees…';
-    const trees=await fetchFilteredTrees(btn,'Finding trees…');
+    const trees=await fetchFilteredTrees(btn,'Finding trees…',5);
     if(trees.length>1500 && !confirm('This search has '+trees.length+' trees. Downloading all their photos may take a while and be a large file. Continue?')){ btn.innerHTML=old; btn.disabled=false; return; }
     const zip=new JSZip();
     let done=0, withPhotos=0;
@@ -2107,11 +2198,10 @@ async function downloadPhotos(){
         }
         if(infos.length) withPhotos++;
       }catch(e){ /* skip a tree whose photos fail */ }
-      done++; btn.textContent='Fetching photos… '+done+'/'+trees.length;
+      done++; btnPct(btn,'Fetching photos…',5,95,done,trees.length,true);
     }
     if(withPhotos===0){ alert('No photos found for the trees in this search.'); btn.innerHTML=old; btn.disabled=false; return; }
-    btn.textContent='Zipping…';
-    const content=await zip.generateAsync({type:'blob'});
+    const content=await zipBlob(zip,p=>btnPct(btn,'Zipping…',95,99,p,100));
     const fn='Aurora_Tree_Photos_'+new Date().toISOString().slice(0,10)+'.zip';
     saveFileNow(content, fn, 'application/zip');
     btn.innerHTML=old; btn.disabled=false;
@@ -2126,7 +2216,7 @@ async function downloadTreeReports(){
   const old=btn.dataset.old||btn.innerHTML; btn.dataset.old=old; btn.disabled=true;
   try{
     btn.textContent='Finding trees…';
-    const trees=await fetchFilteredTrees(btn,'Finding trees…');
+    const trees=await fetchFilteredTrees(btn,'Finding trees…',3);
     if(trees.length>500 && !confirm('This search has '+trees.length+' trees. Generating a PDF for each may take a while. Continue?')){ btn.innerHTML=old; btn.disabled=false; return; }
     if(typeof html2canvas==='undefined'){ alert('Rendering library still loading — try again in a moment.'); btn.innerHTML=old; btn.disabled=false; return; }
     const zip=new JSZip();
@@ -2177,11 +2267,10 @@ async function downloadTreeReports(){
         zip.file('Tree_'+num+'.pdf', doc.output('blob'));
         stage.style.height=PAGE_H+'px';
       }catch(e){ /* skip a tree whose report fails */ }
-      done++; btn.textContent='Building reports… '+done+'/'+trees.length;
+      done++; btnPct(btn,'Building reports…',3,97,done,trees.length,true);
     }
     document.body.removeChild(stage);
-    btn.textContent='Zipping…';
-    const content=await zip.generateAsync({type:'blob'});
+    const content=await zipBlob(zip,p=>btnPct(btn,'Zipping…',97,99,p,100));
     const fn='Aurora_Tree_Reports_'+new Date().toISOString().slice(0,10)+'.zip';
     saveFileNow(content, fn, 'application/zip');
     btn.innerHTML=old; btn.disabled=false;
@@ -2236,13 +2325,13 @@ async function downloadXLSX(){
   const btn=document.getElementById('xlsxBtn');
   if(btn._pending){ saveFileNow(btn._pending.blob, btn._pending.filename, btn._pending.mime); return; }
   if(typeof XLSX==='undefined'){ alert('Excel library is still loading — try again in a few seconds.'); return; }
-  const old=btn.dataset.old||btn.innerHTML; btn.dataset.old=old; btn.disabled=true; btn.textContent='Building report… 0';
+  const old=btn.dataset.old||btn.innerHTML; btn.dataset.old=old; btn.disabled=true; btn.textContent='Building report… 0%';
   try{
-    const W=curWhere();
+    const W=curWhere(), nTrees=await filteredCount(W);
     let all=[], start=0, page=2000;
     while(true){
       const res=await stats.queryFeatures(withGeom({where:W, outFields:["*"], returnGeometry:true, outSpatialReference:{wkid:4326}, num:page, start:start, orderByFields:["TREENUM_NEW"]}));
-      all=all.concat(res.features); btn.textContent='Building report… '+all.length;
+      all=all.concat(res.features); btnPct(btn,'Building report…',0,5,all.length,nTrees);
       if(res.features.length<page) break; start+=page; if(start>80000) break;
     }
     const total=all.length||1;
@@ -2250,7 +2339,7 @@ async function downloadXLSX(){
     const cols=REPORT_COLS.filter(c=>c[0] in have);
 
     // ---- Gather inspection history FIRST, grouped by tree, so we can link each tree to its records ----
-    btn.textContent='Adding inspection history…';
+    btn.textContent='Adding inspection history… 5%';
     let inspSheet=null;
     const firstInspRow={};   // tree GlobalID -> 1-based row number on the Inspection History sheet
     try{
@@ -2261,6 +2350,7 @@ async function downloadXLSX(){
         if(!batch) continue;
         const r=await insp.queryFeatures({where:CONFIG.fkField+" IN ("+batch+")", outFields:["*"], returnGeometry:false, orderByFields:["inspection_date DESC"]});
         r.features.forEach(f=>{ const A=f.attributes; const gid=A[CONFIG.fkField]; if(gid==null)return; (byTree[gid]=byTree[gid]||[]).push(A); });
+        btnPct(btn,'Adding inspection history…',5,10,i+200,gids.length);
       }
       const treeInfo={}; all.forEach(f=>{ const a=f.attributes; treeInfo[a.GlobalID]={num:a.TREENUM_NEW||a.TREENUMB||'', common:a.COMMON||''}; });
       const ih=[["Tree #","Common name","Activity","Inspection date","Inspector","Condition","Structural","Wound/canker","Dead/decay","Failure","Pest/disease","Impediment","DBH","Recommendation","Notes"]];
@@ -2366,7 +2456,7 @@ async function downloadXLSX(){
             invWS[addr].v='no photo'; invWS[addr].t='s';
           }
         }catch(e){ /* skip a tree whose photos fail; leave its cell blank */ }
-        pdone++; btn.textContent='Fetching photos… '+pdone+'/'+photoRows.length;
+        pdone++; btnPct(btn,'Fetching photos…',10,95,pdone,photoRows.length,true);
       }
     }
     const wbout=XLSX.write(wb,{type:'array',bookType:'xlsx'});
@@ -2374,8 +2464,7 @@ async function downloadXLSX(){
     if(zip){
       zip.file(xlsxName, wbout);
       zip.file('README.txt', "Aurora Urban Tree Inventory export\n\nThis package contains:\n  - "+xlsxName+"  (the inventory workbook)\n  - photos/  (tree photos, named by tree number)\n\nIn the workbook's Tree Inventory sheet, the \"Photos\" column names the image file(s) for each tree.\nOpen the matching file in the photos folder to view them. No sign-in required.\n");
-      btn.textContent='Zipping…';
-      const content=await zip.generateAsync({type:'blob'});
+      const content=await zipBlob(zip,p=>btnPct(btn,'Zipping…',95,99,p,100));
       const zname="Aurora_Tree_Inventory_"+new Date().toISOString().slice(0,10)+".zip";
       btn._pending={blob:content,filename:zname,mime:'application/zip'}; btn.disabled=false; btn.innerHTML='\u2913 Tap to save ZIP';
       saveFileNow(content, zname, 'application/zip');
