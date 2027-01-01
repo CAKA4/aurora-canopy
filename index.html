@@ -1956,12 +1956,8 @@ async function gdbTotal(photos, inspections, allInsp, live){
         const got=(d.attachmentGroups||[]).reduce((t,g)=>t+(g.attachmentInfos||[]).length,0);
         n+=got; off+=got; more=!!d.exceededTransferLimit && got>0; } }
     return n; };
-  const tIds=await stats.queryObjectIds(where)||[]; let iIds=[];
-  if(inspections){
-    if(all) iIds=await insp.queryObjectIds({where:'1=1'})||[];
-    else { const T=await gdbPages(stats,Object.assign({},where,{outFields:[stats.objectIdField,'GlobalID'],returnGeometry:false}),live)||[], g=T.map(f=>f.attributes.GlobalID).filter(Boolean);
-      for(let i=0;i<g.length && live();i+=100) iIds=iIds.concat(await insp.queryObjectIds({where:CONFIG.fkField+" IN ('"+g.slice(i,i+100).map(q1).join("','")+"')"})||[]); }
-  }
+  // inspections that follow filtered trees through the relationship are in the file, but ArcGIS Online leaves them out of its count
+  const tIds=await stats.queryObjectIds(where)||[], iIds=inspections&&all?(await insp.queryObjectIds({where:'1=1'})||[]):[];
   let n=tIds.length+iIds.length;
   if(photos) n+=(await Promise.all([photoCount(CONFIG.treeLayerId,tIds),photoCount(CONFIG.inspTableId,iIds)])).reduce((a,b)=>a+b,0);
   return n;
